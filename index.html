@@ -12700,15 +12700,22 @@ function vDash(){
   h+=`<div class="card"><h3>Wedding anniversaries ngayong buwan</h3>${li(an,a=>{const y=+today().slice(0,4)-+a.date.slice(0,4);return `<li><div class="sp nm">${esc(a.couple)}</div><span class="pill">${esc(short(a.date))}${y>0?' · '+ord(y):''}</span></li>`})}</div>`;
   return h;
 }
+const CATS=[['children','👶 Children'],['youth','🧑 Youth'],['yp','💼 Young Professional'],['couples','💑 Young Couples'],['adult','🧑‍🤝‍🧑 Adults'],['senior','👴 Seniors'],['none','❓ Walang birthday']];
+const catLbl=k=>(CATS.find(c=>c[0]===k)||['',''])[1];
+const ageR=()=>({c:+(D.cfg.agC||12),y:+(D.cfg.agY||21),p:+(D.cfg.agP||35),s:+(D.cfg.agS||60)});
+function catOf(p){if(p.cat&&CATS.some(c=>c[0]===p.cat))return p.cat;const a=age(p.birthday);if(a==='')return 'none';const r=ageR();if(a>=r.s)return 'senior';if(p.civilStatus==='Married'&&a<=r.p)return 'couples';return a<=r.c?'children':a<=r.y?'youth':a<=r.p?'yp':'adult'}
+function catCard(){const r=ageR(),n=k=>people().filter(p=>catOf(p)===k).length;
+  return `<div class="card"><h3>Members by category</h3><div class="tiles">${CATS.map(([k,l])=>`<a class="tile" href="#members" data-mcat="${k}" style="text-decoration:none;color:inherit"><b>${n(k)}</b><span>${esc(l)}${k==='children'?` (0–${r.c})`:k==='youth'?` (${r.c+1}–${r.y})`:k==='yp'?` (${r.y+1}–${r.p})`:k==='couples'?` (married, ${r.p} pababa)`:k==='adult'?` (${r.p+1}–${r.s-1})`:k==='senior'?` (${r.s}+)`:''}</span></a>`).join('')}</div></div>`}
 function personRow(p){
   const sub=[p.nickname?'“'+p.nickname+'”':'',p.birthday?fmt(p.birthday)+(age(p.birthday)!==''?' ('+age(p.birthday)+')':''):'Walang birthday',p.civilStatus,p.street,p.lifegroup?'LG: '+lgName(p.lifegroup):''].filter(Boolean).join(' · ');
   const s=stOf(p.id);
-  return `<li data-edit="${esc(p.id)}">${av(p)}<div class="sp"><div class="nm">${esc(p.name)}${s?` <span class="st">${esc(s.cat)}</span>`:''}</div>${s&&s.note?`<div class="sub" style="color:#8a1c1c">${esc(s.note)}</div>`:''}<div class="sub">${esc(sub)}</div></div></li>`;
+  return `<li data-edit="${esc(p.id)}">${av(p)}<div class="sp"><div class="nm">${esc(p.name)}${s?` <span class="st">${esc(s.cat)}</span>`:''} <span class="pill" style="font-size:11px">${esc(catLbl(catOf(p)))}</span></div>${s&&s.note?`<div class="sub" style="color:#8a1c1c">${esc(s.note)}</div>`:''}<div class="sub">${esc(sub)}</div></div></li>`;
 }
 function vMembers(){
   const q=S.q.toLowerCase();
   let list=people();
   if(S.town!=='all')list=list.filter(p=>(p.town||'')===(S.town==='none'?'':S.town));
+  const mc=S.mc||'all';if(mc!=='all')list=list.filter(p=>catOf(p)===mc);
   if(q)list=list.filter(p=>[p.name,p.nickname,p.barangay,p.town,p.street].join(' ').toLowerCase().includes(q));
   const tc=t=>people().filter(p=>(p.town||'')===t).length;
   const towns=[...new Set(people().map(p=>p.town||''))].sort((a,b)=>(!a-!b)||tc(b)-tc(a));
@@ -12718,6 +12725,7 @@ function vMembers(){
   return `<div class="card"><div class="row"><h2 class="sp">Members (${people().length})</h2><button class="pri" data-act="add">+ Add</button></div>
   <div class="row" style="margin-top:10px"><input id="q" placeholder="Search name, nickname, barangay…" value="${esc(S.q)}" style="flex:1 1 180px;width:auto">
   <select id="town" style="width:auto;flex:none"><option value="all">All towns</option>${towns.map(t=>`<option value="${t?esc(t):'none'}" ${S.town===(t||'none')?'selected':''}>${t?esc(t):'Walang address'} (${tc(t)})</option>`).join('')}</select></div>
+  <div class="row" style="margin-top:8px;flex-wrap:wrap">${[['all','Lahat']].concat(CATS).map(([k,l])=>`<button data-mcat="${k}" class="${mc===k?'pri':''}" style="min-height:34px;padding:0 10px">${esc(l)} (${k==='all'?people().length:people().filter(p=>catOf(p)===k).length})</button>`).join('')}</div>
   ${list.length?keys.map(k=>{const sorted=G[k].sort((a,b)=>surname(a.name).localeCompare(surname(b.name))||a.name.localeCompare(b.name));return `<div class="grp${k.split('|').some(x=>!x)?' no':''}">${esc(title(k))}<span>${sorted.length}</span></div><ul class="list">${sorted.map(personRow).join('')}</ul>`}).join(''):'<div class="empty">Walang tugma.</div>'}</div>`;
 }
 function vVisitors(){
@@ -12807,7 +12815,8 @@ function vAttendance(){
 }
 function vSetup(){
   return `<div class="card"><h2>Setup</h2><form id="cfgf" style="margin-top:10px"><label>Default service title<input name="svc" value="${esc(D.cfg.svc||'Sunday Service')}"></label>
-  <label>Late kapag dumating pagkatapos ng<input name="lateAfter" type="time" value="${esc(D.cfg.lateAfter||'09:00')}"></label><button class="pri">Save</button></form></div>
+  <label>Late kapag dumating pagkatapos ng<input name="lateAfter" type="time" value="${esc(D.cfg.lateAfter||'09:00')}"></label>
+  <p class="sub" style="margin:6px 0 4px"><b>Edad ng categories</b> (hanggang ilang taon)</p><div class="two">${inp('agC','👶 Children hanggang',ageR().c,'number','min="1" max="30"')}${inp('agY','🧑 Youth hanggang',ageR().y,'number','min="2" max="40"')}${inp('agP','💼 Young Professional / 💑 Young Couples hanggang',ageR().p,'number','min="3" max="60"')}${inp('agS','👴 Seniors simula',ageR().s,'number','min="40" max="100"')}</div><button class="pri">Save</button></form></div>
   <div class="card"><h3>Backup at export</h3><p class="sub">Naka-save lang sa phone na ito ang data. Mag-backup lingguhan; mapupunta sa Download/GFWCGM.</p>
   <div class="row"><button data-act="backup">Backup (.json)</button><button data-act="csv">Export members (CSV)</button><button data-act="acsv">Export attendance (CSV)</button></div>
   <div class="row" style="margin-top:8px"><button data-act="restore">Restore mula sa backup</button></div></div>
@@ -12843,7 +12852,7 @@ function roLock(){const m=$('#main');
   if(LEADER()){const s=view()==='attendance'&&sess();const mine=s&&s.type==='lg'&&myLg(s.lg);if(mine)['cam','upload','quickvis','restA'].forEach(a=>{});else m.querySelectorAll('[data-act=cam],[data-act=upload],[data-act=quickvis],[data-act=restA],[data-act=newsess]').forEach(b=>b.remove());if(!mine)m.querySelectorAll('[data-mark]').forEach(b=>b.disabled=true)}
   m.querySelectorAll(USHER?'select[data-fu]':'[data-mark],select[data-fu]').forEach(b=>b.disabled=true);
 }
-const VIEWS={me:()=>ME?vSelf():vLock(),dashboard:()=>reqCard()+stCard()+vDash(),members:vMembers,visitors:vVisitors,lifegroups:vLifegroups,visitation:vVisitation,attendance:vAttendance,anniversaries:vAnn,missing:vMissing,setup:vSetup};
+const VIEWS={me:()=>ME?vSelf():vLock(),dashboard:()=>reqCard()+stCard()+vDash()+catCard(),members:vMembers,visitors:vVisitors,lifegroups:vLifegroups,visitation:vVisitation,attendance:vAttendance,anniversaries:vAnn,missing:vMissing,setup:vSetup};
 const view=()=>{const v=location.hash.slice(1);return VIEWS[v]?v:'dashboard'};
 function render(){
   $('#lockbtn').hidden=false;$('#lockbtn').textContent=ADMIN||USHER?'🔒 Logout':'🔑 Admin';$('#navsetup').hidden=!ADMIN;
@@ -12871,6 +12880,7 @@ function personForm(p,kind,after){
   <div class="two"><label>Type<select name="kind"><option value="member" ${!isV?'selected':''}>Member</option><option value="visitor" ${isV?'selected':''}>Visitor</option></select></label>
   ${inp('phone','Contact number',p.phone,'tel')}${inp('nickname','Nickname',p.nickname)}${inp('birthday','Birthday',p.birthday,'date')}
   <label>Civil status<select name="civilStatus">${['','Single','Married','Widow','Separated'].map(o=>`<option value="${o}" ${(p.civilStatus||'')===o?'selected':''}>${o||'—'}</option>`).join('')}</select></label>
+  <label>Category<select name="cat"><option value="">Auto (base sa edad)${p.birthday?' → '+esc(catLbl(catOf({birthday:p.birthday,civilStatus:p.civilStatus}))):''}</option>${CATS.filter(c=>c[0]!=='none').map(([k,l])=>`<option value="${k}" ${p.cat===k?'selected':''}>${esc(l)}</option>`).join('')}</select></label>
   <label>Lifegroup<select name="lifegroup"><option value="">— Wala —</option>${D.lgs.map(g=>`<option value="${esc(g.id)}" ${p.lifegroup===g.id?'selected':''}>${esc(g.name)}</option>`).join('')}</select></label>
   ${inp('street','Street / House no.',p.street)}${inp('barangay','Barangay',p.barangay,'text','list="brl"')}${inp('town','Town',p.town,'text','list="twl"')}
   ${inp('firstVisit','First visit',p.firstVisit,'date')}${inp('invitedBy','Invited by',p.invitedBy)}
@@ -13071,7 +13081,7 @@ const csvRow=r=>r.map(x=>'"'+String(x??'').replace(/"/g,'""')+'"').join(',');
 
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
-  const t=e.target.closest('button,[data-edit],[data-open],[data-ann]');if(!t)return;const d=t.dataset;
+  const t=e.target.closest('button,[data-edit],[data-open],[data-ann],[data-mcat]');if(!t)return;const d=t.dataset;
   if(d.act==='mclose')return $('#modal').innerHTML='';
   if(d.act==='camclose')return closeCam();
   if(d.stok){stPost(d.stok,{cat:''});return meEnd('Salamat sa Diyos! Inalis na ang kalagayan mo.')}
@@ -13080,6 +13090,7 @@ document.addEventListener('click',e=>{
   if(d.phdel&&ADMIN){if(!confirm2(t))return;db.doc('photos/'+d.phdel).delete();$('#modal').innerHTML='';return toast('Inalis ang picture')}
   if(d.pok&&ADMIN){const r=PHR.find(x=>x.id===d.pok);if(!r)return;db.doc('photos/'+r.pid).set({img:r.img,at:Date.now()}).then(()=>db.doc('photoReq/'+r.id).delete());return toast('Na-approve ang picture ni '+r.name)}
   if(d.pno&&ADMIN){db.doc('photoReq/'+d.pno).delete();return toast('Ni-reject')}
+  if(d.mcat){e.preventDefault();S.mc=d.mcat;if(view()!=='members'){location.hash='members';return}return render()}
   if(d.vf){S.vf=d.vf;return render()}
   if(d.lgw){S.lgw=d.lgw;return render()}
   if(d.vs){S.vs=d.vs;return render()}
@@ -13131,7 +13142,7 @@ document.addEventListener('click',e=>{
   if(d.act==='restA'){const s=sess();sessPeople(s).forEach(p=>{if(!s.marks[p.id])s.marks[p.id]='A'});save();return render()}
   if(d.act==='delsess'){if(t.dataset.sure){D.sessions=D.sessions.filter(x=>x.id!==S.cur);S.cur=null;save();render()}else{t.dataset.sure=1;t.textContent='Tap ulit'}return}
   if(d.act==='backup')return saveOut('gfwcgm-backup-'+today()+'.json','application/json',JSON.stringify(D));
-  if(d.act==='csv')return saveOut('gfwcgm-members-'+today()+'.csv','text/csv',[csvRow(['ID','Name','Nickname','Birthday','Civil status','Street','Barangay','Town'])].concat(people().map(p=>csvRow([p.id,p.name,p.nickname,p.birthday,p.civilStatus,p.street,p.barangay,p.town]))).join('\n'));
+  if(d.act==='csv')return saveOut('gfwcgm-members-'+today()+'.csv','text/csv',[csvRow(['ID','Name','Nickname','Birthday','Age','Category','Civil status','Street','Barangay','Town'])].concat(people().map(p=>csvRow([p.id,p.name,p.nickname,p.birthday,age(p.birthday),catLbl(catOf(p)).replace(/^\S+\s/,''),p.civilStatus,p.street,p.barangay,p.town]))).join('\n'));
   if(d.act==='acsv'){const ss=D.sessions.slice().sort((a,b)=>a.date.localeCompare(b.date));return saveOut('gfwcgm-attendance-'+today()+'.csv','text/csv',[csvRow(['Name','Type','Barangay',...ss.map(s=>s.date+(s.type==='lg'?' '+lgName(s.lg):''))])].concat(D.people.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(p=>csvRow([p.name,p.kind==='visitor'?'Visitor':'Member',p.barangay,...ss.map(s=>s.marks[p.id]||'')]))).join('\n'))}
   if(d.act==='restore')return $('#rsf').click();
 });
@@ -13160,7 +13171,7 @@ document.addEventListener('submit',e=>{
     db.collection('requests').add({pid:p.id,name:p.name,changes:ch,at:Date.now()}).catch(er=>toast('Hindi naipadala: '+er.message));
     return meEnd('Naipadala sa admin. Lalabas ang pagbabago kapag na-approve na. Salamat, '+(p.nickname||p.name.split(' ')[0])+'!')}
   if(!ADMIN)return;
-  if(e.target.id==='cfgf'){e.preventDefault();const d=Object.fromEntries(new FormData(e.target));D.cfg.svc=String(d.svc).trim();D.cfg.lateAfter=d.lateAfter||'09:00';save();toast('Saved')}});
+  if(e.target.id==='cfgf'){e.preventDefault();const d=Object.fromEntries(new FormData(e.target));D.cfg.svc=String(d.svc).trim();D.cfg.lateAfter=d.lateAfter||'09:00';const a=[+d.agC,+d.agY,+d.agP,+d.agS];if(a.every(x=>x>0)&&a[0]<a[1]&&a[1]<a[2]&&a[2]<a[3]){D.cfg.agC=a[0];D.cfg.agY=a[1];D.cfg.agP=a[2];D.cfg.agS=a[3]}else toast('Dapat pataas ang edad: Children < Youth < Young Professional < Seniors');save();toast('Saved')}});
 addEventListener('hashchange',()=>{if(view()!=='attendance'){S.cur=null;S.last=null}render()});
 render();cloudInit();
 }
