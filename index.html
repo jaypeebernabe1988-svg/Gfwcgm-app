@@ -62,6 +62,8 @@ header{position:relative}header h1{padding-right:96px}header.lk{padding-right:16
 .st{display:inline-block;font-size:12px;font-weight:700;padding:2px 9px;border-radius:99px;background:#fde3e3;color:#8a1c1c;white-space:nowrap}
 .stc{border-left:5px solid #d64545}.stc li{align-items:flex-start}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}.chips label{margin:0;display:flex;align-items:center;gap:6px;font-weight:600;color:var(--ink);background:var(--soft);border-radius:99px;padding:6px 12px}.chips input{width:auto;min-height:0;margin:0}
+.av{width:40px;height:40px;border-radius:50%;object-fit:cover;flex:none;background:#dfe4f3;color:#23246b;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;overflow:hidden}
+.av.big{width:120px;height:120px;font-size:40px;border:4px solid #fff;box-shadow:0 4px 14px rgba(0,0,0,.15)}
 .qr{display:inline-block;background:#fff;padding:8px;border-radius:10px}
 </style>
 </head>
@@ -72,6 +74,7 @@ header{position:relative}header h1{padding-right:96px}header.lk{padding-right:16
 <div id="modal"></div>
 <input type="file" id="upf" accept="image/*" multiple hidden>
 <input type="file" id="sqf" accept="image/*" hidden>
+<input type="file" id="phf" accept="image/*" hidden>
 <input type="file" id="rsf" accept=".json,application/json" hidden>
 
 <script>(function webpackUniversalModuleDefinition(root, factory) {
@@ -12572,6 +12575,8 @@ function cloudInit(){
     if(unUL){unUL();unUL=null;USHERS=[]}
     if(ADMIN)unUL=db.collection('ushers').onSnapshot(q=>{USHERS=q.docs.map(d=>({id:d.id,...d.data()})).filter(u=>u.active).sort((a,b)=>a.name.localeCompare(b.name));softRender()},()=>{});
     if(unReq){unReq();unReq=null;REQS=[]}
+    if(unPhr){unPhr();unPhr=null;PHR=[]}
+    if(ADMIN)unPhr=db.collection('photoReq').onSnapshot(q=>{PHR=q.docs.map(d=>({id:d.id,...d.data()}));softRender()},()=>{});
     if(unStv){unStv();unStv=null;STV={}}
     if(ADMIN)unStv=db.collection('status_priv').onSnapshot(q=>{if(!ADMIN)return;STV={};q.docs.forEach(d=>{STV[d.id]={...d.data(),pid:d.id,priv:1}});softRender()},()=>{});
     if(ADMIN)unReq=db.collection('requests').orderBy('at').onSnapshot(q=>{REQS=q.docs.map(d=>({id:d.id,...d.data()}));softRender()},()=>{});
@@ -12590,9 +12595,20 @@ function cloudInit(){
   db.collection('sessions').onSnapshot(q=>{SQ=q;if(CLOUD_HAS===true){applyS();cache();softRender()}},err);
   db.collection('lgAssign').onSnapshot(q=>{LGA={};q.docs.forEach(d=>{LGA[d.id]=d.data()});if(CLOUD_HAS!==true)return;applyLGA();if(ADMIN)save();cache();softRender()},()=>{});
   db.collection('vis').onSnapshot(q=>{VIS={};q.docs.forEach(d=>{VIS[d.id]={...d.data(),id:d.id}});if(CLOUD_HAS!==true)return;applyVis();if(ADMIN)save();cache();softRender()},()=>{});
+  db.collection('photos').onSnapshot(q=>{PH={};q.docs.forEach(d=>{PH[d.id]=d.data().img});softRender()},()=>{});
   db.collection('status').onSnapshot(q=>{STP={};q.docs.forEach(d=>{STP[d.id]={...d.data(),pid:d.id}});softRender()},()=>{});
 }
-let STP={},STV={},unStv=null;
+let STP={},STV={},unStv=null,PH={},PHR=[],unPhr=null;
+const ini=n=>String(n||'?').split(/\s+/).filter(w=>/^[A-Za-zÑñ]/.test(w)).map(w=>w[0]).filter((c,i,a)=>i===0||i===a.length-1).join('').toUpperCase();
+const av=(p,big)=>PH[p.id]?`<img class="av${big?' big':''}" src="${esc(PH[p.id])}" alt="">`:`<span class="av${big?' big':''}">${esc(ini(p.name))}</span>`;
+function shrink(file){return new Promise((ok,no)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{const S=240,c=document.createElement('canvas');c.width=c.height=S;const s=Math.min(im.width,im.height);c.getContext('2d').drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,S,S);URL.revokeObjectURL(u);let q=.8,d=c.toDataURL('image/jpeg',q);while(d.length>90000&&q>.3){q-=.1;d=c.toDataURL('image/jpeg',q)}ok(d)};im.onerror=()=>no(new Error('Hindi mabasa ang picture'));im.src=u})}
+async function photoUp(pid,file){
+  if(!CLOUD)return toast('Kailangan ng internet');const p=D.people.find(x=>x.id===pid);if(!p)return;
+  try{const img=await shrink(file);
+    if(ADMIN){await db.doc('photos/'+pid).set({img,at:Date.now()});toast('Na-save ang profile picture')}
+    else{await db.doc('photoReq/'+pid).set({pid,name:p.name,img,at:Date.now()});toast('Naipadala ang picture. Lalabas ito kapag na-approve na ng admin.')}
+  }catch(e){toast('Hindi ma-upload: '+e.message)}
+}
 let LGA={},ULOGIN=false,USHER=null,unUsh=null,USHERS=[],unUL=null,VIS={};
 const UACT=['close','newsess','cam','upload','quickvis','addvis','restA','mclose','camclose','lock'];
 const newCode=()=>{const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let c='';for(let i=0;i<6;i++)c+=a[Math.floor(Math.random()*a.length)];return c};
@@ -12655,6 +12671,7 @@ function reqCard(){
   if(!ADMIN)return '';
   let h='';
   if(CLOUD_HAS===false)h+=`<div class="card" style="border-color:var(--acc)"><h3>Wala pang data sa cloud</h3><p class="sub">I-upload ang members, attendance at iba pa mula sa phone na ito para makita ng lahat online.</p><button class="pri" data-act="pushall">I-upload sa cloud ngayon</button></div>`;
+  if(PHR.length)h+=`<div class="card" style="border-color:var(--acc)"><h3>Bagong profile picture na i-approve (${PHR.length})</h3><ul class="list">${PHR.map(r=>{const p=D.people.find(x=>x.id===r.pid)||{id:r.pid,name:r.name};return `<li style="flex-wrap:wrap">${av(p)}<img class="av big" src="${esc(r.img)}" alt="" style="width:72px;height:72px"><div class="sp nm">${esc(p.name)}</div><button class="pri" data-pok="${esc(r.id)}">Approve</button><button data-pno="${esc(r.id)}">Reject</button></li>`}).join('')}</ul></div>`;
   if(REQS.length)h+=`<div class="card" style="border-color:var(--acc)"><h3>Mga edit na i-approve (${REQS.length})</h3><ul class="list">${REQS.map(r=>{const p=D.people.find(x=>x.id===r.pid);return `<li style="display:block"><div class="nm">${esc(p?p.name:r.name)}</div><div class="sub">${Object.entries(r.changes||{}).map(([k,v])=>`${esc(FL[k]||k)}: <s>${esc((p&&p[k])||'—')}</s> → <b>${esc(v||'(burahin)')}</b>`).join('<br>')}</div><div class="row" style="margin-top:6px"><button class="pri" data-rok="${esc(r.id)}">Approve</button><button data-rno="${esc(r.id)}">Reject</button></div></li>`}).join('')}</ul></div>`;
   return h;
 }
@@ -12686,7 +12703,7 @@ function vDash(){
 function personRow(p){
   const sub=[p.nickname?'“'+p.nickname+'”':'',p.birthday?fmt(p.birthday)+(age(p.birthday)!==''?' ('+age(p.birthday)+')':''):'Walang birthday',p.civilStatus,p.street,p.lifegroup?'LG: '+lgName(p.lifegroup):''].filter(Boolean).join(' · ');
   const s=stOf(p.id);
-  return `<li data-edit="${esc(p.id)}"><div class="sp"><div class="nm">${esc(p.name)}${s?` <span class="st">${esc(s.cat)}</span>`:''}</div>${s&&s.note?`<div class="sub" style="color:#8a1c1c">${esc(s.note)}</div>`:''}<div class="sub">${esc(sub)}</div></div></li>`;
+  return `<li data-edit="${esc(p.id)}">${av(p)}<div class="sp"><div class="nm">${esc(p.name)}${s?` <span class="st">${esc(s.cat)}</span>`:''}</div>${s&&s.note?`<div class="sub" style="color:#8a1c1c">${esc(s.note)}</div>`:''}<div class="sub">${esc(sub)}</div></div></li>`;
 }
 function vMembers(){
   const q=S.q.toLowerCase();
@@ -12806,7 +12823,7 @@ function vLock(){
 function vSelf(){
   const p=D.people.find(x=>x.id===ME);if(!p){ME=null;return vLock()}
   const towns=[...new Set(D.people.map(x=>x.town).filter(Boolean))],brgys=[...new Set(D.people.map(x=>x.barangay).filter(Boolean))].sort();
-  return `<div class="card lock"><div style="text-align:center"><div class="qr">${qrSvg('GFWC:'+p.id,4)}</div><h2 style="margin-top:6px">${esc(p.name)}</h2><div class="sub">QR ID ${esc(p.id.toUpperCase())} · Para palitan ang pangalan, sabihan ang admin.</div></div>
+  return `<div class="card lock"><div style="text-align:center">${av(p,1)}<div><button type="button" data-phset="${esc(p.id)}" style="margin-top:8px;min-height:38px">📷 ${PH[p.id]?'Palitan':'Maglagay ng'} profile picture</button></div><h2 style="margin-top:10px">${esc(p.name)}</h2><div class="qr" style="margin-top:6px">${qrSvg('GFWC:'+p.id,3)}</div><div class="sub">QR ID ${esc(p.id.toUpperCase())} · Para palitan ang pangalan, sabihan ang admin.</div></div>
   <form id="sf" style="margin-top:12px"><div class="two">${inp('nickname','Nickname',p.nickname)}${inp('phone','Contact number',p.phone,'tel')}${inp('birthday','Birthday',p.birthday,'date')}
   <label>Civil status<select name="civilStatus">${['','Single','Married','Widow','Separated'].map(o=>`<option value="${o}" ${(p.civilStatus||'')===o?'selected':''}>${o||'—'}</option>`).join('')}</select></label>
   ${inp('street','Street / House no.',p.street)}${inp('barangay','Barangay',p.barangay,'text','list="brl"')}${inp('town','Town',p.town,'text','list="twl"')}</div>
@@ -12861,12 +12878,13 @@ function personForm(p,kind,after){
   <label>Notes<textarea name="notes">${esc(p.notes)}</textarea></label>
   <datalist id="brl">${brgys.map(b=>`<option value="${esc(b)}">`).join('')}</datalist><datalist id="twl">${towns.map(t=>`<option value="${esc(t)}">`).join('')}</datalist>`;
   const extra=p.id?`<div style="text-align:center;margin-bottom:10px"><div class="qr">${qrSvg('GFWC:'+p.id,5)}</div><div class="sub">QR ID ${esc(p.id.toUpperCase())}</div></div>`:'';
+  const phx=!isNew&&ADMIN?`<div class="row" style="margin-bottom:10px">${av(p)}<button type="button" data-phset="${esc(p.id)}">📷 ${PH[p.id]?'Palitan':'Lagyan'} ng picture</button>${PH[p.id]?`<button type="button" class="danger" data-phdel="${esc(p.id)}">Alisin</button>`:''}</div>`:'';
   modal(isNew?(isV?'Add visitor':'Add member'):(isV?'Edit visitor':'Edit member'),body,d=>{
     if(isNew&&!ADMIN&&USHER){if(LEADER())d.lifegroup=USHER.lg;else{d.kind='visitor';delete d.lifegroup}const id='v'+Date.now().toString(36);const np={id,...d,addedBy:USHER.name};D.people.push(np);db.doc('vis/'+id).set(np).catch(e=>toast('Hindi ma-save: '+e.message));if(after)after(np);return}
     if(isNew){const pre=d.kind==='visitor'?'v':'m';D.seq=(D.seq||D.people.length)+1;let id=pre+String(D.seq).padStart(3,'0');while(D.people.some(x=>x.id===id)){D.seq++;id=pre+String(D.seq).padStart(3,'0')}
       const np={id,...d};D.people.push(np);if(after)after(np)}
     else{if(p.kind==='visitor'&&d.kind==='member'&&!p.memberSince)d.memberSince=today();Object.assign(p,d)}},
-    isNew?null:()=>{D.people=D.people.filter(x=>x!==p);D.sessions.forEach(s=>delete s.marks[p.id])},extra);
+    isNew?null:()=>{D.people=D.people.filter(x=>x!==p);D.sessions.forEach(s=>delete s.marks[p.id])},phx+extra);
 }
 const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const wk=ds=>{const d=new Date(ds+'T00:00:00');const k=(d.getDay()+6)%7;d.setDate(d.getDate()-k);return ymd(d)};
@@ -13058,6 +13076,10 @@ document.addEventListener('click',e=>{
   if(d.act==='camclose')return closeCam();
   if(d.stok){stPost(d.stok,{cat:''});return meEnd('Salamat sa Diyos! Inalis na ang kalagayan mo.')}
   if(d.stdel&&ADMIN){db.doc((d.priv?'status_priv/':'status/')+d.stdel).delete();return toast('Inalis')}
+  if(d.phset&&(ADMIN||ME===d.phset)){S.phFor=d.phset;return $('#phf').click()}
+  if(d.phdel&&ADMIN){if(!confirm2(t))return;db.doc('photos/'+d.phdel).delete();$('#modal').innerHTML='';return toast('Inalis ang picture')}
+  if(d.pok&&ADMIN){const r=PHR.find(x=>x.id===d.pok);if(!r)return;db.doc('photos/'+r.pid).set({img:r.img,at:Date.now()}).then(()=>db.doc('photoReq/'+r.id).delete());return toast('Na-approve ang picture ni '+r.name)}
+  if(d.pno&&ADMIN){db.doc('photoReq/'+d.pno).delete();return toast('Ni-reject')}
   if(d.vf){S.vf=d.vf;return render()}
   if(d.lgw){S.lgw=d.lgw;return render()}
   if(d.vs){S.vs=d.vs;return render()}
@@ -13117,6 +13139,7 @@ document.addEventListener('input',e=>{if(ME)meBump();if(e.target.id==='q'){S.q=e
 document.addEventListener('change',e=>{
   if(e.target.id==='town'){S.town=e.target.value;render()}
   if(e.target.dataset.fu&&ADMIN){const v=D.people.find(p=>p.id===e.target.dataset.fu);v.followUp=e.target.value;save();toast('Follow-up updated')}
+  if(e.target.id==='phf'){const f=e.target.files[0];e.target.value='';if(f&&S.phFor){photoUp(S.phFor,f).then(()=>{if(ADMIN)$('#modal').innerHTML='';render()})}return}
   if(e.target.id==='sqf'){const f=e.target.files[0];e.target.value='';if(f)selfPhoto(f);return}
   if(!ADMIN)return;
   if(e.target.id==='upf'){const fs=[...e.target.files];e.target.value='';onPhotos(fs)}
