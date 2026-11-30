@@ -12729,17 +12729,19 @@ function vMembers(){
   ${list.length?keys.map(k=>{const sorted=G[k].sort((a,b)=>surname(a.name).localeCompare(surname(b.name))||a.name.localeCompare(b.name));return `<div class="grp${k.split('|').some(x=>!x)?' no':''}">${esc(title(k))}<span>${sorted.length}</span></div><ul class="list">${sorted.map(personRow).join('')}</ul>`}).join(''):'<div class="empty">Walang tugma.</div>'}</div>`;
 }
 function vVisitors(){
-  const L=visitors(),m=today().slice(0,7),f=S.vf||'all';
+  const LA=visitors(),m=today().slice(0,7),f=S.vf||'all',vc=S.vc||'all';
+  const L=vc==='all'?LA:LA.filter(v=>catOf(v)===vc);
   const cnt={none:0,late:0,ok:0,done:0};L.forEach(v=>cnt[fuState(v)]++);
   const show=L.filter(v=>f==='all'||(f==='need'?['none','late'].includes(fuState(v)):fuState(v)===f)).sort((a,b)=>{const o={none:0,late:1,ok:2,done:3};return o[fuState(a)]-o[fuState(b)]||(b.firstVisit||'').localeCompare(a.firstVisit||'')});
   const chip=(k,l)=>`<button data-vf="${k}" class="${f===k?'pri':''}" style="min-height:36px;padding:0 12px">${l}</button>`;
-  return `<div class="card"><div class="row"><h2 class="sp">Visitors (${L.length})</h2><button class="pri" data-act="addvis">+ Add visitor</button></div>
-  <div class="sub" style="margin-top:4px">${L.filter(v=>(v.firstVisit||'').startsWith(m)).length} bagong visitor ngayong buwan</div></div>
+  return `<div class="card"><div class="row"><h2 class="sp">Visitors (${LA.length})</h2><button class="pri" data-act="addvis">+ Add visitor</button></div>
+  <div class="sub" style="margin-top:4px">${LA.filter(v=>(v.firstVisit||'').startsWith(m)).length} bagong visitor ngayong buwan</div></div>
   <div class="card"><div class="row"><h3 class="sp" style="margin:0">Follow-up report</h3>${ADMIN?'<button data-act="fucsv">⬇ Download report</button>':''}</div>
   <div class="tiles" style="margin-top:10px"><div class="tile"><b style="color:#c62828">${cnt.none}</b><span>Hindi pa na-follow up</span></div><div class="tile"><b style="color:#b26a00">${cnt.late}</b><span>Matagal na (14+ araw)</span></div><div class="tile"><b style="color:#1b7a45">${cnt.ok}</b><span>Na-follow up</span></div><div class="tile"><b style="color:#1b7a45">${cnt.done}</b><span>Nasa lifegroup na</span></div></div>
-  <div class="row" style="margin-top:10px;flex-wrap:wrap">${chip('all','Lahat')}${chip('need','Kailangan i-follow up')}${chip('ok','Na-follow up')}${chip('done','Nasa lifegroup')}</div></div>
+  <div class="row" style="margin-top:10px;flex-wrap:wrap">${[['all','Lahat']].concat(CATS).filter(([k])=>k==='all'||LA.some(v=>catOf(v)===k)).map(([k,l])=>`<button data-vcat="${k}" class="${vc===k?'pri':''}" style="min-height:34px;padding:0 10px">${esc(l)} (${k==='all'?LA.length:LA.filter(v=>catOf(v)===k).length})</button>`).join('')}</div>
+  <div class="row" style="margin-top:8px;flex-wrap:wrap">${chip('all','Lahat')}${chip('need','Kailangan i-follow up')}${chip('ok','Na-follow up')}${chip('done','Nasa lifegroup')}</div></div>
   <div class="card">${show.length?`<ul class="list">${show.map(v=>{const st=fuState(v),lg=fuLog(v),l=lg[0],[lab,col]=FUS[st];
-    return `<li style="flex-wrap:wrap;align-items:flex-start"><div class="sp" data-edit="${esc(v.id)}" style="min-width:60%"><div class="nm">${esc(v.name)}</div>
+    return `<li style="flex-wrap:wrap;align-items:flex-start"><div class="sp" data-edit="${esc(v.id)}" style="min-width:60%"><div class="nm">${esc(v.name)} <span class="pill" style="font-size:11px">${esc(catLbl(catOf(v)))}</span></div>
     <div class="sub">First visit ${esc(fmt(v.firstVisit)||'—')}${v.invitedBy?' · invited by '+esc(v.invitedBy):''}${v.phone?' · '+esc(v.phone):''} · ${attended(v)}× dumalo${v.addedBy?' · idinagdag ni '+esc(v.addedBy):''}</div>
     <div style="font-weight:700;color:${col};margin-top:3px">${lab}${st==='none'&&v.firstVisit?` · ${dSince(v.firstVisit)} araw mula first visit`:''}</div>
     ${l?`<div class="sub">Huli: ${esc(fmt(l.d))} (${dSince(l.d)===0?'ngayon':dSince(l.d)+' araw na'}) · ${esc(l.how)}${l.by?' · ni '+esc(l.by):''}${l.note?'<br>“'+esc(l.note)+'”':''}</div>`:''}
@@ -12756,8 +12758,8 @@ function fuForm(v){
   d=>{S.fuBy=d.by;v.fuLog=(v.fuLog||[]).concat([{d:d.d,by:d.by,how:d.how,note:d.note}]);v.followUp=d.status});
 }
 function fuCsv(){
-  const rows=[['Name','Phone','First visit','Times attended','Invited by','Status','Follow-up status','No. of follow-ups','Last follow-up','Days since last','By','Method','Notes']];
-  visitors().forEach(v=>{const l=fuLog(v)[0];rows.push([v.name,v.phone,v.firstVisit,attended(v),v.invitedBy,v.followUp||'Not yet',FUS[fuState(v)][0].replace(/^\S+\s/,''),(v.fuLog||[]).length,l&&l.d,l?dSince(l.d):'',l&&l.by,l&&l.how,l&&l.note])});
+  const rows=[['Name','Category','Phone','First visit','Times attended','Invited by','Status','Follow-up status','No. of follow-ups','Last follow-up','Days since last','By','Method','Notes']];
+  visitors().forEach(v=>{const l=fuLog(v)[0];rows.push([v.name,catLbl(catOf(v)).replace(/^\S+\s/,''),v.phone,v.firstVisit,attended(v),v.invitedBy,v.followUp||'Not yet',FUS[fuState(v)][0].replace(/^\S+\s/,''),(v.fuLog||[]).length,l&&l.d,l?dSince(l.d):'',l&&l.by,l&&l.how,l&&l.note])});
   saveOut('visitor_followup_'+today()+'.csv','text/csv','﻿'+rows.map(csvRow).join('\n'));
 }
 function vLifegroups(){
@@ -13090,6 +13092,7 @@ document.addEventListener('click',e=>{
   if(d.phdel&&ADMIN){if(!confirm2(t))return;db.doc('photos/'+d.phdel).delete();$('#modal').innerHTML='';return toast('Inalis ang picture')}
   if(d.pok&&ADMIN){const r=PHR.find(x=>x.id===d.pok);if(!r)return;db.doc('photos/'+r.pid).set({img:r.img,at:Date.now()}).then(()=>db.doc('photoReq/'+r.id).delete());return toast('Na-approve ang picture ni '+r.name)}
   if(d.pno&&ADMIN){db.doc('photoReq/'+d.pno).delete();return toast('Ni-reject')}
+  if(d.vcat){S.vc=d.vcat;return render()}
   if(d.mcat){e.preventDefault();S.mc=d.mcat;if(view()!=='members'){location.hash='members';return}return render()}
   if(d.vf){S.vf=d.vf;return render()}
   if(d.lgw){S.lgw=d.lgw;return render()}
