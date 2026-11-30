@@ -67,7 +67,7 @@ header{position:relative}header h1{padding-right:96px}header.lk{padding-right:16
 </head>
 <body>
 <header><h1 id="cname">God's Family Worship Center Global Ministry Inc.</h1><p id="sync">Church Monitoring · kumokonekta…</p><button id="lockbtn" data-act="lock" hidden>🔒 Lock</button></header>
-<nav id="nav"><a href="#dashboard">Dashboard</a><a href="#members">Members</a><a href="#visitors">Visitors</a><a href="#attendance">Attendance</a><a href="#lifegroups">Lifegroups</a><a href="#anniversaries">Anniversaries</a><a href="#missing">Missing info</a><a href="#setup" id="navsetup">Setup</a><a href="#me">Profile ko</a></nav>
+<nav id="nav"><a href="#dashboard">Dashboard</a><a href="#members">Members</a><a href="#visitors">Visitors</a><a href="#attendance">Attendance</a><a href="#visitation">Visitation</a><a href="#lifegroups">Lifegroups</a><a href="#anniversaries">Anniversaries</a><a href="#missing">Missing info</a><a href="#setup" id="navsetup">Setup</a><a href="#me">Profile ko</a></nav>
 <main id="main"></main>
 <div id="modal"></div>
 <input type="file" id="upf" accept="image/*" multiple hidden>
@@ -12523,6 +12523,11 @@ const people=()=>D.people.filter(p=>p.kind!=='visitor').sort((a,b)=>a.name.local
 const visitors=()=>D.people.filter(p=>p.kind==='visitor').sort((a,b)=>(b.firstVisit||'').localeCompare(a.firstVisit||''));
 const lgName=id=>(D.lgs.find(g=>g.id===id)||{}).name||'';
 const FU=['Not yet','Called / messaged','Visited','Joined lifegroup'];
+const FUH=['📞 Tawag','💬 Text / Messenger','🏠 Bisita sa bahay','👥 Inimbita sa Lifegroup','⛪ Kinausap sa church','✏️ Iba pa'];
+const fuLog=v=>(v.fuLog||[]).slice().sort((a,b)=>(b.d||'').localeCompare(a.d||''));
+const dSince=d=>d?Math.max(0,Math.floor((Date.parse(today())-Date.parse(d))/864e5)):null;
+function fuState(v){if(v.followUp==='Joined lifegroup')return 'done';const l=fuLog(v)[0];if(!l)return 'none';return dSince(l.d)>14?'late':'ok'}
+const FUS={none:['⚠ Hindi pa na-follow up','#c62828'],late:['⏰ Matagal na (14+ araw)','#b26a00'],ok:['✓ Na-follow up','#1b7a45'],done:['✓ Nasa lifegroup na','#1b7a45']};
 const sessPeople=s=>(s.type==='lg'?D.people.filter(p=>p.lifegroup===s.lg):D.people).slice().sort((a,b)=>a.name.localeCompare(b.name));
 const attended=p=>D.sessions.filter(s=>s.marks[p.id]==='P'||s.marks[p.id]==='L').length;
 /* ---------- auth ---------- */
@@ -12537,7 +12542,7 @@ function merge(old,nw){const m=new Map((old||[]).map(o=>[o.id,o]));return nw.map
 function setSync(t){const e=$('#sync');if(e)e.textContent='Church Monitoring · '+t}
 function push(all){
   if(!CLOUD||(!ADMIN&&!USHER)||(!all&&CLOUD_HAS!==true))return;
-  if(!ADMIN){const ops=[];D.sessions.forEach(s=>{const j=JSON.stringify(s);if(LAST.s[s.id]!==j){ops.push(j);LAST.s[s.id]=j;db.doc('sessions/'+s.id).set(JSON.parse(j)).catch(e=>toast('Hindi ma-save: '+e.message))}});return ops.length}
+  if(!ADMIN){const ops=[];D.sessions.filter(s=>!LEADER()||(s.type==='lg'&&s.lg===USHER.lg)).forEach(s=>{const j=JSON.stringify(s);if(LAST.s[s.id]!==j){ops.push(j);LAST.s[s.id]=j;db.doc('sessions/'+s.id).set(JSON.parse(j)).catch(e=>toast('Hindi ma-save: '+e.message))}});return ops.length}
   const ops=[],pj=JSON.stringify(D.people),mj=JSON.stringify(metaOf());
   if(all||pj!==LAST.people){ops.push(b=>b.set(db.doc('data/people'),{list:JSON.parse(pj)}));LAST.people=pj}
   if(all||mj!==LAST.meta){ops.push(b=>b.set(db.doc('data/meta'),JSON.parse(mj)));LAST.meta=mj}
@@ -12563,7 +12568,7 @@ function cloudInit(){
     if(!u||!u.isAnonymous){USHER=null;if(unUsh){unUsh();unUsh=null}}
     if(u&&u.isAnonymous&&!USHER&&!ULOGIN)usherResume(u);
     if(u&&!u.isAnonymous&&!ADMIN){auth.signOut();toast('Hindi admin ang account na ito')}
-    if(ADMIN&&CLOUD_HAS===true&&Object.keys(VIS).length){applyVis();save()}
+    if(ADMIN&&CLOUD_HAS===true&&(Object.keys(VIS).length||Object.keys(LGA).length)){applyVis();save()}
     if(unUL){unUL();unUL=null;USHERS=[]}
     if(ADMIN)unUL=db.collection('ushers').onSnapshot(q=>{USHERS=q.docs.map(d=>({id:d.id,...d.data()})).filter(u=>u.active).sort((a,b)=>a.name.localeCompare(b.name));softRender()},()=>{});
     if(unReq){unReq();unReq=null;REQS=[]}
@@ -12577,16 +12582,18 @@ function cloudInit(){
     if(s.metadata.fromCache&&!s.exists)return;
     CLOUD_HAS=s.exists;if(!s.exists)return render();
     const srv=s.data().list||[];D.people=merge(D.people,srv);D.people.forEach(p=>{if(!p.kind)p.kind='member'});LAST.people=JSON.stringify(D.people);applyVis();
+    if(ADMIN&&!s.metadata.hasPendingWrites)Object.entries(LGA).forEach(([pid,a])=>{const p=srv.find(x=>x.id===pid);if(!p||(p.lifegroup||'')===(a.lg||''))db.doc('lgAssign/'+pid).delete().catch(()=>{})});
     if(ADMIN&&!s.metadata.hasPendingWrites)Object.keys(VIS).forEach(id=>{if(srv.some(p=>p.id===id))db.doc('vis/'+id).delete().catch(()=>{})});
     applyS();cache();softRender();
   },err);
   db.doc('data/meta').onSnapshot(s=>{if(!s.exists)return;const m=s.data();D.anns=merge(D.anns,m.anns||[]);D.lgs=merge(D.lgs,m.lgs||[]);D.cfg={...D.cfg,...(m.cfg||{})};D.seq=Math.max(D.seq||0,m.seq||0);LAST.meta=JSON.stringify(metaOf());cache();softRender()},err);
   db.collection('sessions').onSnapshot(q=>{SQ=q;if(CLOUD_HAS===true){applyS();cache();softRender()}},err);
+  db.collection('lgAssign').onSnapshot(q=>{LGA={};q.docs.forEach(d=>{LGA[d.id]=d.data()});if(CLOUD_HAS!==true)return;applyLGA();if(ADMIN)save();cache();softRender()},()=>{});
   db.collection('vis').onSnapshot(q=>{VIS={};q.docs.forEach(d=>{VIS[d.id]={...d.data(),id:d.id}});if(CLOUD_HAS!==true)return;applyVis();if(ADMIN)save();cache();softRender()},()=>{});
   db.collection('status').onSnapshot(q=>{STP={};q.docs.forEach(d=>{STP[d.id]={...d.data(),pid:d.id}});softRender()},()=>{});
 }
 let STP={},STV={},unStv=null;
-let ULOGIN=false,USHER=null,unUsh=null,USHERS=[],unUL=null,VIS={};
+let LGA={},ULOGIN=false,USHER=null,unUsh=null,USHERS=[],unUL=null,VIS={};
 const UACT=['close','newsess','cam','upload','quickvis','addvis','restA','mclose','camclose','lock'];
 const newCode=()=>{const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let c='';for(let i=0;i<6;i++)c+=a[Math.floor(Math.random()*a.length)];return c};
 async function usherLogin(code){
@@ -12598,27 +12605,31 @@ async function usherLogin(code){
     const u=await db.doc('ushers/'+code).get();
     if(!u.exists||!u.data().active){await auth.signOut();return toast('Mali o hindi na active ang code')}
     await db.doc('usherSessions/'+auth.currentUser.uid).set({pin:code,at:Date.now()});
-    usherWatch(code);location.hash='attendance';toast('Usher mode: '+u.data().name);
+    usherWatch(code);const ud=u.data();location.hash=ud.role==='leader'?'lifegroups':'attendance';toast((ud.role==='leader'?'LG Leader mode: ':'Usher mode: ')+ud.name);
   }catch(e){toast('Hindi maka-login: '+(e.code==='auth/operation-not-allowed'?'i-enable ang Anonymous sign-in sa Firebase':e.message))}
   finally{ULOGIN=false}
 }
 function usherWatch(code){
   if(unUsh)unUsh();
   unUsh=db.doc('ushers/'+code).onSnapshot(s=>{
-    if(!s.exists||!s.data().active){USHER=null;if(unUsh){unUsh();unUsh=null}auth.signOut();toast('Inalis na ang usher access mo');render();return}
-    USHER={code,name:s.data().name};render();
+    if(!s.exists||!s.data().active){USHER=null;if(unUsh){unUsh();unUsh=null}auth.signOut();toast('Inalis na ang access mo');render();return}
+    const x=s.data();USHER={code,name:x.name,role:x.role||'usher',lg:x.lg||''};render();
   },()=>{USHER=null;render()});
 }
 async function usherResume(u){
   try{const s=await db.doc('usherSessions/'+u.uid).get();if(s.exists)return usherWatch(s.data().pin)}catch(e){}
   auth.signOut();
 }
-function applyVis(){Object.values(VIS).forEach(v=>{if(!D.people.some(p=>p.id===v.id))D.people.push({...v})})}
+function applyVis(){Object.values(VIS).forEach(v=>{if(!D.people.some(p=>p.id===v.id))D.people.push({...v})});applyLGA()}
+function applyLGA(){Object.entries(LGA).forEach(([pid,a])=>{const p=D.people.find(x=>x.id===pid);if(p)p.lifegroup=a.lg})}
+const LEADER=()=>!!(USHER&&USHER.role==='leader');
+const myLg=id=>LEADER()&&USHER.lg===id;
+const lgCodeOf=gid=>USHERS.find(u=>u.role==='leader'&&u.lg===gid);
 function usherCard(){
-  if(!ADMIN)return '';
+  if(!ADMIN)return '';const USHERS_=USHERS;{const USHERS=USHERS_.filter(u=>u.role!=='leader');
   return `<div class="card"><h3>Ushers (${USHERS.length}/10)</h3><p class="sub">Ang usher ay makakapag-scan ng attendance at makakapagdagdag ng visitors gamit ang code nila. Pwede mong alisin o palitan anytime.</p>
   ${USHERS.length?`<ul class="list">${USHERS.map(u=>`<li><div class="sp"><div class="nm">${esc(u.name)}</div><div class="sub">Code: <b style="font-size:17px;letter-spacing:2px">${esc(u.id)}</b></div></div><button data-unew="${esc(u.id)}">Bagong code</button><button class="danger" data-udel="${esc(u.id)}">Alisin</button></li>`).join('')}</ul>`:'<div class="empty">Wala pang usher.</div>'}
-  ${USHERS.length<10?`<form id="uf" class="row" style="margin-top:8px"><input name="name" placeholder="Pangalan ng usher" required style="flex:1"><button class="pri">Idagdag</button></form>`:''}</div>`;
+  ${USHERS.length<10?`<form id="uf" class="row" style="margin-top:8px"><input name="name" placeholder="Pangalan ng usher" required style="flex:1"><button class="pri">Idagdag</button></form>`:''}</div>`;}
 }
 
 const STC=['🤒 May sakit','🏥 Nasa ospital','🙏 Prayer request','🕊️ Namatayan','✈️ Nasa malayo','💬 Iba pa'];
@@ -12657,7 +12668,7 @@ const addr=p=>[p.street,p.barangay,p.town].filter(Boolean).join(', ');
 
 /* ---------- views ---------- */
 function vDash(){
-  const m=today().slice(5,7),ps=people(),fu=visitors().filter(v=>!v.followUp||v.followUp==='Not yet');
+  const m=today().slice(5,7),ps=people(),fu=visitors().filter(v=>['none','late'].includes(fuState(v)));
   const bd=ps.filter(p=>(p.birthday||'').slice(5,7)===m).sort((a,b)=>a.birthday.slice(8).localeCompare(b.birthday.slice(8)));
   const an=D.anns.filter(a=>(a.date||'').slice(5,7)===m).sort((a,b)=>a.date.slice(8).localeCompare(b.date.slice(8)));
   const sv=D.sessions.filter(s=>s.type!=='lg').sort((a,b)=>b.date.localeCompare(a.date)),last=sv[0];
@@ -12665,7 +12676,8 @@ function vDash(){
   let h='';
   if(last){const c=count(last),t=c.P+c.L+c.A||1;h+=`<div class="card" style="background:var(--soft);border:0"><div class="sub">Huling attendance · ${esc(fmt(last.date))} · ${esc(last.title)}</div><div style="font-size:30px;font-weight:800">${c.P+c.L} present</div><div class="bar"><i style="width:${c.P/t*100}%;background:var(--p)"></i><i style="width:${c.L/t*100}%;background:var(--l)"></i></div><div class="key"><span><i style="background:var(--p)"></i>On time ${c.P}</span><span><i style="background:var(--l)"></i>Late ${c.L}</span><span><i style="background:var(--a)"></i>Absent ${c.A}</span></div></div>`}
   h+=`<div class="tiles"><div class="tile"><b>${ps.length}</b><span>Members</span></div><div class="tile"><b>${new Set(ps.filter(p=>p.barangay).map(p=>p.town+p.barangay)).size}</b><span>Barangays</span></div><div class="tile"><b>${bd.length}</b><span>Birthdays ngayong ${MN[+m-1]}</span></div><div class="tile"><b>${miss}</b><span>Kulang ang info</span></div><div class="tile"><b>${visitors().length}</b><span>Visitors</span></div><div class="tile"><b>${D.lgs.length}</b><span>Lifegroups</span></div></div>`;
-  if(fu.length)h+=`<div class="card"><h3>Visitors na i-follow up (${fu.length})</h3><ul class="list">${fu.map(v=>`<li data-edit="${esc(v.id)}"><div class="sp"><div class="nm">${esc(v.name)}</div><div class="sub">First visit ${esc(fmt(v.firstVisit))}${v.invitedBy?' · invited by '+esc(v.invitedBy):''}${v.phone?' · '+esc(v.phone):''}</div></div></li>`).join('')}</ul></div>`;
+  {const L=svcList();if(L.length){const A=absentOf(L[0]),nr=A.filter(p=>!(L[0].why||{})[p.id]).length,st=A.filter(p=>absStreak(p,L)>=3).length;h+=`<div class="card" style="border-left:5px solid #b26a00"><div class="row"><h3 class="sp" style="margin:0">🏠 Visitation · ${esc(short(L[0].date))}</h3><a href="#visitation" class="pill" style="text-decoration:none">Buksan</a></div><div class="sub" style="margin-top:4px"><b>${A.length}</b> absent · <b>${nr}</b> wala pang report kung bakit · <b>${st}</b> absent 3+ Sundays sunod-sunod</div></div>`}}
+  if(fu.length)h+=`<div class="card"><h3>Visitors na i-follow up (${fu.length})</h3><ul class="list">${fu.map(v=>`<li data-edit="${esc(v.id)}"><div class="sp"><div class="nm">${esc(v.name)} <span style="font-size:12px;color:${FUS[fuState(v)][1]}">${FUS[fuState(v)][0]}</span></div><div class="sub">First visit ${esc(fmt(v.firstVisit))}${v.invitedBy?' · invited by '+esc(v.invitedBy):''}${v.phone?' · '+esc(v.phone):''}</div></div></li>`).join('')}</ul></div>`;
   const li=(a,f)=>a.length?`<ul class="list">${a.map(f).join('')}</ul>`:'<div class="empty">Wala ngayong buwan.</div>';
   h+=`<div class="card"><h3>Birthdays ngayong buwan</h3>${li(bd,p=>`<li data-edit="${esc(p.id)}"><div class="sp"><div class="nm">${esc(p.name)}</div><div class="sub">${esc([p.barangay,p.town].filter(Boolean).join(', '))}</div></div><span class="pill">${esc(short(p.birthday))}${age(p.birthday)!==''?' · '+(age(p.birthday)+(p.birthday.slice(5)>=today().slice(5)?1:0))+' yrs':''}</span></li>`)}</div>`;
   h+=`<div class="card"><h3>Wedding anniversaries ngayong buwan</h3>${li(an,a=>{const y=+today().slice(0,4)-+a.date.slice(0,4);return `<li><div class="sp nm">${esc(a.couple)}</div><span class="pill">${esc(short(a.date))}${y>0?' · '+ord(y):''}</span></li>`})}</div>`;
@@ -12692,25 +12704,49 @@ function vMembers(){
   ${list.length?keys.map(k=>{const sorted=G[k].sort((a,b)=>surname(a.name).localeCompare(surname(b.name))||a.name.localeCompare(b.name));return `<div class="grp${k.split('|').some(x=>!x)?' no':''}">${esc(title(k))}<span>${sorted.length}</span></div><ul class="list">${sorted.map(personRow).join('')}</ul>`}).join(''):'<div class="empty">Walang tugma.</div>'}</div>`;
 }
 function vVisitors(){
-  const L=visitors(),m=today().slice(0,7);
+  const L=visitors(),m=today().slice(0,7),f=S.vf||'all';
+  const cnt={none:0,late:0,ok:0,done:0};L.forEach(v=>cnt[fuState(v)]++);
+  const show=L.filter(v=>f==='all'||(f==='need'?['none','late'].includes(fuState(v)):fuState(v)===f)).sort((a,b)=>{const o={none:0,late:1,ok:2,done:3};return o[fuState(a)]-o[fuState(b)]||(b.firstVisit||'').localeCompare(a.firstVisit||'')});
+  const chip=(k,l)=>`<button data-vf="${k}" class="${f===k?'pri':''}" style="min-height:36px;padding:0 12px">${l}</button>`;
   return `<div class="card"><div class="row"><h2 class="sp">Visitors (${L.length})</h2><button class="pri" data-act="addvis">+ Add visitor</button></div>
-  <div class="sub" style="margin-top:4px">${L.filter(v=>(v.firstVisit||'').startsWith(m)).length} bagong visitor ngayong buwan</div>
-  ${L.length?`<ul class="list" style="margin-top:8px">${L.map(v=>`<li style="flex-wrap:wrap"><div class="sp" data-edit="${esc(v.id)}" style="min-width:60%"><div class="nm">${esc(v.name)}</div>
-  <div class="sub">First visit ${esc(fmt(v.firstVisit)||'—')}${v.invitedBy?' · invited by '+esc(v.invitedBy):''}${v.phone?' · '+esc(v.phone):''} · ${attended(v)}× dumalo</div></div>
-  <select data-fu="${esc(v.id)}" style="width:auto;flex:1 1 150px">${FU.map(f=>`<option ${(v.followUp||'Not yet')===f?'selected':''}>${f}</option>`).join('')}</select>
-  <button data-promote="${esc(v.id)}">Gawing member</button></li>`).join('')}</ul>`:'<div class="empty">Wala pang visitor. Pindutin ang + Add visitor, o idagdag sila sa loob ng Attendance.</div>'}</div>`;
+  <div class="sub" style="margin-top:4px">${L.filter(v=>(v.firstVisit||'').startsWith(m)).length} bagong visitor ngayong buwan</div></div>
+  <div class="card"><div class="row"><h3 class="sp" style="margin:0">Follow-up report</h3>${ADMIN?'<button data-act="fucsv">⬇ Download report</button>':''}</div>
+  <div class="tiles" style="margin-top:10px"><div class="tile"><b style="color:#c62828">${cnt.none}</b><span>Hindi pa na-follow up</span></div><div class="tile"><b style="color:#b26a00">${cnt.late}</b><span>Matagal na (14+ araw)</span></div><div class="tile"><b style="color:#1b7a45">${cnt.ok}</b><span>Na-follow up</span></div><div class="tile"><b style="color:#1b7a45">${cnt.done}</b><span>Nasa lifegroup na</span></div></div>
+  <div class="row" style="margin-top:10px;flex-wrap:wrap">${chip('all','Lahat')}${chip('need','Kailangan i-follow up')}${chip('ok','Na-follow up')}${chip('done','Nasa lifegroup')}</div></div>
+  <div class="card">${show.length?`<ul class="list">${show.map(v=>{const st=fuState(v),lg=fuLog(v),l=lg[0],[lab,col]=FUS[st];
+    return `<li style="flex-wrap:wrap;align-items:flex-start"><div class="sp" data-edit="${esc(v.id)}" style="min-width:60%"><div class="nm">${esc(v.name)}</div>
+    <div class="sub">First visit ${esc(fmt(v.firstVisit)||'—')}${v.invitedBy?' · invited by '+esc(v.invitedBy):''}${v.phone?' · '+esc(v.phone):''} · ${attended(v)}× dumalo${v.addedBy?' · idinagdag ni '+esc(v.addedBy):''}</div>
+    <div style="font-weight:700;color:${col};margin-top:3px">${lab}${st==='none'&&v.firstVisit?` · ${dSince(v.firstVisit)} araw mula first visit`:''}</div>
+    ${l?`<div class="sub">Huli: ${esc(fmt(l.d))} (${dSince(l.d)===0?'ngayon':dSince(l.d)+' araw na'}) · ${esc(l.how)}${l.by?' · ni '+esc(l.by):''}${l.note?'<br>“'+esc(l.note)+'”':''}</div>`:''}
+    ${lg.length>1?`<details style="margin-top:4px"><summary class="sub" style="cursor:pointer">Lahat ng follow-up (${lg.length})</summary><ul class="list">${lg.map(x=>`<li style="padding:6px 0"><div class="sp sub"><b>${esc(fmt(x.d))}</b> · ${esc(x.how)}${x.by?' · ni '+esc(x.by):''}${x.note?'<br>'+esc(x.note):''}</div></li>`).join('')}</ul></details>`:''}</div>
+    <div class="row" style="flex:1 1 150px;flex-direction:column;align-items:stretch;gap:6px"><button class="pri" data-act="fuadd" data-id="${esc(v.id)}">+ Follow-up</button>
+    <select data-fu="${esc(v.id)}">${FU.map(x=>`<option ${(v.followUp||'Not yet')===x?'selected':''}>${x}</option>`).join('')}</select>
+    <button data-promote="${esc(v.id)}">Gawing member</button></div></li>`}).join('')}</ul>`:`<div class="empty">${L.length?'Walang visitor sa filter na ito.':'Wala pang visitor. Pindutin ang + Add visitor, o idagdag sila sa loob ng Attendance.'}</div>`}</div>`;
+}
+function fuForm(v){
+  modal('Follow-up: '+v.name,`<div class="two">${inp('d','Petsa',today(),'date','required')}${inp('by','Sino ang nag-follow up',S.fuBy||'','text','required placeholder="Hal. Sis. Mitch"')}</div>
+  <label>Paano<select name="how">${FUH.map(x=>`<option>${esc(x)}</option>`).join('')}</select></label>
+  <label>Ano ang nangyari / notes<textarea name="note" placeholder="Hal. Natawagan, babalik daw sa Sunday. Nag-request ng prayer para sa trabaho."></textarea></label>
+  <label>Status ngayon<select name="status">${FU.map(x=>`<option ${(x===(v.followUp&&v.followUp!=='Not yet'?v.followUp:'Called / messaged'))?'selected':''}>${x}</option>`).join('')}</select></label>`,
+  d=>{S.fuBy=d.by;v.fuLog=(v.fuLog||[]).concat([{d:d.d,by:d.by,how:d.how,note:d.note}]);v.followUp=d.status});
+}
+function fuCsv(){
+  const rows=[['Name','Phone','First visit','Times attended','Invited by','Status','Follow-up status','No. of follow-ups','Last follow-up','Days since last','By','Method','Notes']];
+  visitors().forEach(v=>{const l=fuLog(v)[0];rows.push([v.name,v.phone,v.firstVisit,attended(v),v.invitedBy,v.followUp||'Not yet',FUS[fuState(v)][0].replace(/^\S+\s/,''),(v.fuLog||[]).length,l&&l.d,l?dSince(l.d):'',l&&l.by,l&&l.how,l&&l.note])});
+  saveOut('visitor_followup_'+today()+'.csv','text/csv','﻿'+rows.map(csvRow).join('\n'));
 }
 function vLifegroups(){
-  const G=D.lgs.slice().sort((a,b)=>a.name.localeCompare(b.name));
-  return `<div class="card"><div class="row"><h2 class="sp">Lifegroups (${G.length})</h2><button class="pri" data-act="addlg">+ Add lifegroup</button></div>
+  const G=D.lgs.slice().sort((a,b)=>(myLg(b.id)-myLg(a.id))||a.name.localeCompare(b.name));
+  return lgReport()+`<div class="card"><div class="row"><h2 class="sp">Lifegroups (${G.length})</h2><button class="pri" data-act="addlg">+ Add lifegroup</button></div>
   ${G.length?'':'<div class="empty">Wala pang lifegroup. Pindutin ang + Add lifegroup.</div>'}</div>
   ${G.map(g=>{const ms=D.people.filter(p=>p.lifegroup===g.id).sort((a,b)=>a.name.localeCompare(b.name));
     const ss=D.sessions.filter(s=>s.type==='lg'&&s.lg===g.id).sort((a,b)=>b.date.localeCompare(a.date)),last=ss[0],c=last&&count(last);
     return `<div class="card"><div class="row"><h3 class="sp" style="margin:0">${esc(g.name)}</h3><button data-editlg="${esc(g.id)}">Edit</button></div>
-    <div class="sub">Leader: ${esc(g.leader||'—')}${g.sched?' · '+esc(g.sched):''}</div>
+    <div style="margin-top:4px">${g.leader?`⭐ <b>Leader:</b> ${esc(g.leader)}`:`<span style="color:#c62828;font-weight:700">⚠ Wala pang leader</span>${ADMIN?` <button data-editlg="${esc(g.id)}" style="min-height:32px;padding:0 10px">+ Add leader</button>`:''}`}${g.asst?` · <b>Asst.:</b> ${esc(g.asst)}`:''}</div>${g.sched?`<div class="sub">${esc(g.sched)}</div>`:''}${myLg(g.id)?'<div class="pill" style="margin-top:6px;background:#ffd54f;color:#14213d">Ikaw ang leader ng lifegroup na ito</div>':''}
+    ${ADMIN?(()=>{const u=lgCodeOf(g.id);return `<div class="row" style="margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--soft);flex-wrap:wrap"><span class="sp sub">🔑 Leader access: ${u?`<b style="font-size:16px;letter-spacing:2px;color:var(--ink)">${esc(u.id)}</b> (${esc(u.name)})`:'wala pa'}</span>${u?`<button data-unew="${esc(u.id)}" style="min-height:34px">Bagong code</button><button class="danger" data-udel="${esc(u.id)}" style="min-height:34px">Alisin</button>`:`<button data-lgcode="${esc(g.id)}" style="min-height:34px">Gumawa ng code</button>`}</div>`})():''}
     <div class="row" style="margin:8px 0"><span class="pill">${ms.length} members</span><span class="pill">${ss.length} meetings</span>${c?`<span class="pill">Huli: ${esc(short(last.date))} · ${c.P+c.L} present</span>`:''}</div>
-    <ul class="list">${ms.map(p=>`<li data-edit="${esc(p.id)}" style="padding:7px 2px"><span class="sp nm">${esc(p.name)}</span>${p.kind==='visitor'?'<span class="pill">Visitor</span>':''}</li>`).join('')||'<li class="empty">Wala pang members. Idagdag gamit ang "Add members".</li>'}</ul>
-    <div class="row" style="margin-top:8px"><button class="pri" data-lgsess="${esc(g.id)}">Take attendance</button><button data-lgadd="${esc(g.id)}">Add members</button></div>
+    <ul class="list">${ms.sort((a,b)=>(b.name===g.leader)-(a.name===g.leader)||(b.name===g.asst)-(a.name===g.asst)).map(p=>`<li data-edit="${esc(p.id)}" style="padding:7px 2px"><span class="sp nm">${p.name===g.leader?'⭐ ':''}${esc(p.name)}</span>${p.name===g.leader?'<span class="pill">Leader</span>':p.name===g.asst?'<span class="pill">Asst. Leader</span>':''}${p.kind==='visitor'?'<span class="pill">Visitor</span>':''}</li>`).join('')||'<li class="empty">Wala pang members. Idagdag gamit ang "Add members".</li>'}</ul>
+    <div class="row" style="margin-top:8px"><button class="pri" data-lgsess="${esc(g.id)}">📝 LG Report at Attendance</button><button data-lgadd="${esc(g.id)}">+ Add members</button><button data-lgnew="${esc(g.id)}">+ Bagong tao</button></div>
     ${ss.length?`<div class="sub" style="margin-top:10px">Mga nakaraang meeting:</div><ul class="list">${ss.slice(0,6).map(s=>{const k=count(s);return `<li data-open="${esc(s.id)}"><span class="sp">${esc(fmt(s.date))}</span><span class="pill">${k.P}P · ${k.L}L · ${k.A}A</span></li>`}).join('')}</ul>`:''}</div>`}).join('')}`;
 }
 function vAnn(){
@@ -12740,6 +12776,7 @@ function vAttendance(){
     const flt=p=>!S.aq||p.name.toLowerCase().includes(S.aq.toLowerCase());
     const mem=ps.filter(p=>p.kind!=='visitor'&&flt(p)),vis=ps.filter(p=>p.kind==='visitor'&&flt(p));
     return `<div class="card"><div class="row"><div class="sp"><h2>${esc(s.title)}</h2><div class="sub">${esc(fmt(s.date))}${s.type==='lg'?' · Lifegroup: '+esc(lgName(s.lg)):''}</div></div><button data-act="close">Done</button></div>
+    ${s.rep?`<div class="ban" style="margin-top:8px">${s.rep.held===false?'✗ Hindi nakapag-LG'+(s.rep.reason?' · '+esc(s.rep.reason):''):'📝 '+esc(s.rep.topic||'Walang topic')+(s.rep.notes?'<div class="sub">'+esc(s.rep.notes)+'</div>':'')}${s.rep.by?'<div class="sub">Report ni '+esc(s.rep.by)+'</div>':''}</div>`:''}
     <div class="key"><span><i style="background:var(--p)"></i>P ${c.P}</span><span><i style="background:var(--l)"></i>L ${c.L}</span><span><i style="background:var(--ab)"></i>A ${c.A}</span><span>Unmarked ${ps.length-c.P-c.L-c.A}</span></div>
     ${ban}<div class="row"><button class="pri" data-act="cam">Scan QR (camera)</button><button data-act="upload">Upload ID photos</button></div>
     <div class="row" style="margin-top:8px"><button data-act="quickvis">+ Bagong visitor</button><button data-act="restA">Absent ang unmarked</button><button class="danger" data-act="delsess">Delete</button></div>
@@ -12763,7 +12800,7 @@ function vLock(){
   const k=S.lk||{};
   return `<div class="card lock"><h2>Member: i-edit ang profile ko</h2><p class="sub">I-scan ang QR ng iyong GFWCGM I.D. Ang babaguhin mo ay ipapadala muna sa admin para i-approve.</p>
   <button class="pri big" data-act="selfcam">📷 I-scan ang QR ko</button><button class="big" data-act="selfup">🖼️ Mag-upload ng picture ng I.D.</button>${k.err?`<div class="ban err">${esc(k.err)}</div>`:''}</div>
-  ${ADMIN?'':`<div class="card lock"><h3>Usher</h3>${USHER?`<p class="sub">Naka-login bilang usher: <b>${esc(USHER.name)}</b>.</p><button class="big" data-act="lock">Logout</button>`:CLOUD?`<form id="ulf"><label>Usher code<input name="code" required maxlength="8" autocapitalize="characters" placeholder="Hal. K7M2QX"></label><button class="pri big">Login bilang usher</button></form>`:''}</div>`}
+  ${ADMIN?'':`<div class="card lock"><h3>Usher / Lifegroup Leader</h3>${USHER?`<p class="sub">Naka-login bilang ${LEADER()?'LG leader':'usher'}: <b>${esc(USHER.name)}</b>.</p><button class="big" data-act="lock">Logout</button>`:CLOUD?`<form id="ulf"> <label>Usher o LG Leader code<input name="code" required maxlength="8" autocapitalize="characters" placeholder="Hal. K7M2QX"></label><button class="pri big">Login</button></form>`:''}</div>`}
   <div class="card lock"><h3>Admin</h3>${ADMIN?`<p class="sub">Naka-login ka bilang ${esc(USER&&USER.email)}.</p><button class="big" data-act="lock">Logout</button>`:CLOUD?`<form id="lgf"><label>Email<input name="em" type="email" value="${esc(ADMIN_EMAIL)}" required autocomplete="username"></label><label>Password<input name="pw" type="password" required autocomplete="current-password"></label><button class="pri big">Login</button></form><button class="big" data-act="forgot" style="border:0;color:var(--mute);font-weight:600">Nakalimutan ang password?</button>`:'<p class="sub">Hindi ma-load ang Firebase.</p>'}</div>`;
 }
 function vSelf(){
@@ -12785,17 +12822,18 @@ function vSelf(){
 }
 function roLock(){const m=$('#main');
   m.querySelectorAll('[data-act]').forEach(b=>{if(b.dataset.act!=='close'&&!(USHER&&UACT.includes(b.dataset.act)))b.remove()});
-  m.querySelectorAll('[data-promote],[data-editlg],[data-lgadd],[data-lgsess]').forEach(b=>b.remove());
+  m.querySelectorAll('[data-promote],[data-editlg],[data-lgadd],[data-lgsess],[data-lgnew]').forEach(b=>{const v=b.dataset.lgadd||b.dataset.lgsess||b.dataset.lgnew;if(!(v&&myLg(v)))b.remove()});
+  if(LEADER()){const s=view()==='attendance'&&sess();const mine=s&&s.type==='lg'&&myLg(s.lg);if(mine)['cam','upload','quickvis','restA'].forEach(a=>{});else m.querySelectorAll('[data-act=cam],[data-act=upload],[data-act=quickvis],[data-act=restA],[data-act=newsess]').forEach(b=>b.remove());if(!mine)m.querySelectorAll('[data-mark]').forEach(b=>b.disabled=true)}
   m.querySelectorAll(USHER?'select[data-fu]':'[data-mark],select[data-fu]').forEach(b=>b.disabled=true);
 }
-const VIEWS={me:()=>ME?vSelf():vLock(),dashboard:()=>reqCard()+stCard()+vDash(),members:vMembers,visitors:vVisitors,lifegroups:vLifegroups,attendance:vAttendance,anniversaries:vAnn,missing:vMissing,setup:vSetup};
+const VIEWS={me:()=>ME?vSelf():vLock(),dashboard:()=>reqCard()+stCard()+vDash(),members:vMembers,visitors:vVisitors,lifegroups:vLifegroups,visitation:vVisitation,attendance:vAttendance,anniversaries:vAnn,missing:vMissing,setup:vSetup};
 const view=()=>{const v=location.hash.slice(1);return VIEWS[v]?v:'dashboard'};
 function render(){
   $('#lockbtn').hidden=false;$('#lockbtn').textContent=ADMIN||USHER?'🔒 Logout':'🔑 Admin';$('#navsetup').hidden=!ADMIN;
   const v=view();
   if(v==='setup'&&!ADMIN){location.hash='me';return}document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+v));
   const f=document.activeElement,fid=f&&f.id,pos=f&&f.selectionStart;
-  $('#main').innerHTML=(v==='me'||ADMIN?'':USHER?`<div class="ro">Usher mode · ${esc(USHER.name)} · Attendance at visitors lang ang pwede mong baguhin.</div>`:'<div class="ro">View only · Para i-edit ang sarili mong info, pumunta sa <b>Profile ko</b> at i-scan ang QR mo.</div>')+VIEWS[v]();
+  $('#main').innerHTML=(v==='me'||ADMIN?'':USHER?(LEADER()?`<div class="ro">LG Leader mode · ${esc(USHER.name)} · ${esc(lgName(USHER.lg))} · Members at report ng lifegroup mo lang ang pwede mong baguhin.</div>`:`<div class="ro">Usher mode · ${esc(USHER.name)} · Attendance at visitors lang ang pwede mong baguhin.</div>`):'<div class="ro">View only · Para i-edit ang sarili mong info, pumunta sa <b>Profile ko</b> at i-scan ang QR mo.</div>')+VIEWS[v]();
   if(!ADMIN&&v!=='me')roLock();
   if(fid==='q'||fid==='aq'){const e=$('#'+fid);if(e){e.focus();try{e.setSelectionRange(pos,pos)}catch(_){}}}
 }
@@ -12824,23 +12862,124 @@ function personForm(p,kind,after){
   <datalist id="brl">${brgys.map(b=>`<option value="${esc(b)}">`).join('')}</datalist><datalist id="twl">${towns.map(t=>`<option value="${esc(t)}">`).join('')}</datalist>`;
   const extra=p.id?`<div style="text-align:center;margin-bottom:10px"><div class="qr">${qrSvg('GFWC:'+p.id,5)}</div><div class="sub">QR ID ${esc(p.id.toUpperCase())}</div></div>`:'';
   modal(isNew?(isV?'Add visitor':'Add member'):(isV?'Edit visitor':'Edit member'),body,d=>{
-    if(isNew&&!ADMIN&&USHER){d.kind='visitor';delete d.lifegroup;const id='v'+Date.now().toString(36);const np={id,...d,addedBy:USHER.name};D.people.push(np);db.doc('vis/'+id).set(np).catch(e=>toast('Hindi ma-save: '+e.message));if(after)after(np);return}
+    if(isNew&&!ADMIN&&USHER){if(LEADER())d.lifegroup=USHER.lg;else{d.kind='visitor';delete d.lifegroup}const id='v'+Date.now().toString(36);const np={id,...d,addedBy:USHER.name};D.people.push(np);db.doc('vis/'+id).set(np).catch(e=>toast('Hindi ma-save: '+e.message));if(after)after(np);return}
     if(isNew){const pre=d.kind==='visitor'?'v':'m';D.seq=(D.seq||D.people.length)+1;let id=pre+String(D.seq).padStart(3,'0');while(D.people.some(x=>x.id===id)){D.seq++;id=pre+String(D.seq).padStart(3,'0')}
       const np={id,...d};D.people.push(np);if(after)after(np)}
     else{if(p.kind==='visitor'&&d.kind==='member'&&!p.memberSince)d.memberSince=today();Object.assign(p,d)}},
     isNew?null:()=>{D.people=D.people.filter(x=>x!==p);D.sessions.forEach(s=>delete s.marks[p.id])},extra);
 }
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const wk=ds=>{const d=new Date(ds+'T00:00:00');const k=(d.getDay()+6)%7;d.setDate(d.getDate()-k);return ymd(d)};
+const wkAdd=(w,n)=>{const d=new Date(w+'T00:00:00');d.setDate(d.getDate()+7*n);return ymd(d)};
+const lgSess=gid=>D.sessions.filter(s=>s.type==='lg'&&s.lg===gid);
+function lgRepForm(gid){
+  const g=D.lgs.find(x=>x.id===gid);if(!g)return;
+  modal('LG Report: '+g.name,`${inp('date','Petsa ng lifegroup',today(),'date','required')}
+  <label>Nakapag-lifegroup ba?<select name="held" id="rh"><option value="yes">✓ Oo, nakapag-lifegroup</option><option value="no">✗ Hindi nakapag-lifegroup</option></select></label>
+  <div id="ry">${inp('topic','Topic / lesson','','text','placeholder="Hal. Lesson 3: Prayer"')}
+  <label>Notes / prayer requests / testimonies<textarea name="notes" placeholder="Hal. 2 bagong dumalo, may prayer request si Bro. Ben para sa trabaho"></textarea></label>
+  <p class="sub">Pagka-save, bubukas ang attendance para ma-mark ang P / L / A ng members.</p></div>
+  <div id="rn" hidden><label>Bakit hindi nakapag-LG?<textarea name="reason" placeholder="Hal. Malakas ang ulan, may sakit ang leader"></textarea></label></div>`,
+  d=>{const held=d.held!=='no',id='s'+Date.now();
+    D.sessions.push({id,date:d.date,title:g.name+(held?' meeting':' · walang LG'),type:'lg',lg:gid,marks:{},rep:held?{held:true,topic:d.topic||'',notes:d.notes||'',by:USHER?USHER.name:'Admin'}:{held:false,reason:d.reason||'',by:USHER?USHER.name:'Admin'}});
+    if(held){S.cur=id;S.last=null;S.aq='';location.hash='attendance'}});
+  $('#rh').onchange=e=>{$('#ry').hidden=e.target.value==='no';$('#rn').hidden=e.target.value!=='no'};
+}
+function lgReport(){
+  const G=D.lgs.slice().sort((a,b)=>a.name.localeCompare(b.name));if(!G.length)return '';
+  const W0=wk(today()),W=[0,1,2,3,4,5].map(i=>wkAdd(W0,-i)),cur=S.lgw||W0;
+  const cell=(g,w)=>{const ss=lgSess(g.id).filter(s=>wk(s.date)===w);
+    const held=ss.filter(s=>!s.rep||s.rep.held!==false);
+    if(held.length){const s=held.sort((a,b)=>b.date.localeCompare(a.date))[0],c=count(s),n=D.people.filter(p=>p.lifegroup===g.id).length;return {k:'ok',s,txt:`✓ ${c.P+c.L}/${n||c.P+c.L+c.A}`}}
+    if(ss.length)return {k:'no',s:ss[0],txt:'✗ Hindi'};
+    return {k:'none',txt:'—'}};
+  const col={ok:'#1b7a45',no:'#c62828',none:'var(--mute)'},bg={ok:'#e9f7ef',no:'#fdeaea',none:'transparent'};
+  const rows=G.map(g=>({g,c:cell(g,cur)}));const done=rows.filter(r=>r.c.k==='ok').length;
+  const pct=r=>{const n=D.people.filter(p=>p.lifegroup===r.g.id).length,c=count(r.c.s);return n?Math.round((c.P+c.L)/n*100):0};
+  const avg=rows.filter(r=>r.c.k==='ok'),avgP=avg.length?Math.round(avg.reduce((a,r)=>a+pct(r),0)/avg.length):0;
+  return `<div class="card"><div class="row"><h2 class="sp" style="margin:0">Lifegroup report</h2>${ADMIN?'<button data-act="lgcsv">⬇ Download</button>':''}</div>
+  <div class="row" style="margin:10px 0;flex-wrap:wrap">${W.map((w,i)=>`<button data-lgw="${w}" class="${w===cur?'pri':''}" style="min-height:34px;padding:0 10px">${i===0?'Ngayong linggo':i===1?'Last week':esc(short(w))}</button>`).join('')}</div>
+  <div class="tiles"><div class="tile"><b style="color:#1b7a45">${done}/${G.length}</b><span>Nakapag-LG (week of ${esc(short(cur))})</span></div><div class="tile"><b style="color:#c62828">${rows.filter(r=>r.c.k==='no').length}</b><span>Hindi nakapag-LG</span></div><div class="tile"><b>${rows.filter(r=>r.c.k==='none').length}</b><span>Walang report pa</span></div><div class="tile"><b>${avgP}%</b><span>Average attendance</span></div></div>
+  <ul class="list" style="margin-top:8px">${rows.map(({g,c})=>`<li style="flex-wrap:wrap;align-items:flex-start;background:${bg[c.k]}"><div class="sp" ${c.s?`data-open="${esc(c.s.id)}"`:''}><div class="nm">${esc(g.name)}</div><div class="sub">⭐ ${esc(g.leader||'Walang leader')}</div>
+   ${c.k==='ok'?`<div class="sub">${esc(fmt(c.s.date))} · ${count(c.s).P} on time · ${count(c.s).L} late · ${count(c.s).A} absent · ${pct({g,c})}%${c.s.rep&&c.s.rep.topic?' · '+esc(c.s.rep.topic):''}</div>${c.s.rep&&c.s.rep.notes?`<div class="sub">“${esc(c.s.rep.notes)}”</div>`:''}`:c.k==='no'?`<div class="sub">${esc(fmt(c.s.date))}${c.s.rep&&c.s.rep.reason?' · '+esc(c.s.rep.reason):''}</div>`:''}</div>
+   <b style="color:${col[c.k]};white-space:nowrap">${c.txt}</b></li>`).join('')}</ul>
+  <details style="margin-top:10px"><summary class="sub" style="cursor:pointer;font-weight:700">Huling 6 na linggo</summary><div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:13px;margin-top:6px;min-width:100%"><tr><th style="text-align:left;padding:4px">Lifegroup</th>${W.map(w=>`<th style="padding:4px;white-space:nowrap">${esc(short(w))}</th>`).join('')}</tr>
+  ${G.map(g=>`<tr><td style="padding:4px;border-top:1px solid var(--line)">${esc(g.name)}</td>${W.map(w=>{const c=cell(g,w);return `<td style="padding:4px;text-align:center;border-top:1px solid var(--line);color:${col[c.k]};font-weight:700;white-space:nowrap">${c.txt}</td>`}).join('')}</tr>`).join('')}</table></div></details></div>`;
+}
+function lgCsv(){
+  const rows=[['Lifegroup','Leader','Date','Week of','Nakapag-LG','Topic','On time','Late','Absent','Members','Attendance %','Notes / Reason','Reported by']];
+  D.sessions.filter(s=>s.type==='lg').sort((a,b)=>b.date.localeCompare(a.date)).forEach(s=>{const g=D.lgs.find(x=>x.id===s.lg)||{},c=count(s),n=D.people.filter(p=>p.lifegroup===s.lg).length,held=!s.rep||s.rep.held!==false;
+    rows.push([g.name,g.leader,s.date,wk(s.date),held?'Oo':'Hindi',s.rep&&s.rep.topic,held?c.P:'',held?c.L:'',held?c.A:'',n,held&&n?Math.round((c.P+c.L)/n*100):'',s.rep?(s.rep.notes||s.rep.reason):'',s.rep&&s.rep.by])});
+  saveOut('lifegroup_report_'+today()+'.csv','text/csv','﻿'+rows.map(csvRow).join('\n'));
+}
+/* ---------- Visitation ---------- */
+const WHY=['🤒 May sakit','💼 Trabaho / pasok','✈️ Nasa malayo / bakasyon','👨‍👩‍👧 Family matters','🕊️ Namatayan','⛪ Ibang service / church','😔 Nanlalamig / may tampo','❓ Hindi alam / walang sagot','✏️ Iba pa'];
+const svcList=()=>D.sessions.filter(s=>s.type!=='lg'&&Object.keys(s.marks||{}).length).sort((a,b)=>b.date.localeCompare(a.date));
+const isAbs=(s,p)=>{const m=s.marks[p.id];return m==='A'||!m};
+function absStreak(p,L){let n=0;for(const s of L){if(p.memberSince&&s.date<p.memberSince)break;if(isAbs(s,p))n++;else break}return n}
+function absentOf(s){return people().filter(p=>(!p.memberSince||p.memberSince<=s.date)&&isAbs(s,p))}
+const lastVisit=p=>(p.visits||[]).slice().sort((a,b)=>(b.d||'').localeCompare(a.d||''))[0];
+function vVisitation(){
+  const L=svcList();
+  if(!L.length)return '<div class="card"><h2>Visitation</h2><div class="empty">Wala pang Sunday attendance. Lalabas dito ang mga absent kapag may attendance na.</div></div>';
+  const s=L.find(x=>x.id===S.vs)||L[0],idx=L.indexOf(s),after=L.slice(idx);
+  const why=s.why||{};
+  const A=absentOf(s).map(p=>({p,n:absStreak(p,after),w:why[p.id],v:lastVisit(p)}));
+  const f=S.vfl||'all';
+  const show=A.filter(x=>f==='all'||(f==='norep'?!x.w:f==='rep'?!!x.w:f==='streak'?x.n>=3:f==='novisit'?!(x.v&&x.v.d>=s.date):true));
+  const by=S.vby||'brgy';
+  const key=x=>by==='lg'?(x.p.lifegroup?lgName(x.p.lifegroup):'Walang lifegroup'):([x.p.barangay,x.p.town].filter(Boolean).join(', ')||'Walang address');
+  const grp={};show.forEach(x=>{(grp[key(x)]=grp[key(x)]||[]).push(x)});
+  const chip=(k,v,l,cur)=>`<button data-${k}="${v}" class="${cur===v?'pri':''}" style="min-height:34px;padding:0 10px">${l}</button>`;
+  const visited=A.filter(x=>x.v&&x.v.d>=s.date).length;
+  return `<div class="card"><div class="row"><h2 class="sp" style="margin:0">Visitation group</h2>${ADMIN?'<button data-act="viscsv">⬇ Download</button>':''}</div>
+  <div class="sub" style="margin-top:4px">Lahat ng member na absent sa Sunday service, para ma-visit at malaman kung bakit.</div>
+  <div class="row" style="margin:10px 0;flex-wrap:wrap">${L.slice(0,6).map(x=>chip('vs',x.id,esc(short(x.date)),s.id)).join('')}</div>
+  <div class="tiles"><div class="tile"><b style="color:#c62828">${A.length}</b><span>Absent (${esc(short(s.date))})</span></div><div class="tile"><b>${A.filter(x=>x.w).length}</b><span>May report kung bakit</span></div><div class="tile"><b style="color:#b26a00">${A.filter(x=>!x.w).length}</b><span>Wala pang report</span></div><div class="tile"><b style="color:#c62828">${A.filter(x=>x.n>=3).length}</b><span>3+ Sundays sunod-sunod</span></div><div class="tile"><b style="color:#1b7a45">${visited}</b><span>Na-visit na</span></div></div>
+  <div class="row" style="margin-top:10px;flex-wrap:wrap">${chip('vfl','all','Lahat',f)}${chip('vfl','norep','Wala pang report',f)}${chip('vfl','rep','May report',f)}${chip('vfl','streak','3+ Sundays absent',f)}${chip('vfl','novisit','Hindi pa na-visit',f)}</div>
+  <div class="row" style="margin-top:8px"><span class="sub">Group by:</span>${chip('vby','brgy','Barangay',by)}${chip('vby','lg','Lifegroup',by)}</div></div>
+  ${Object.keys(grp).sort().map(k=>`<div class="card"><div class="row"><h3 class="sp" style="margin:0">${esc(k)}</h3><span class="pill">${grp[k].length}</span></div><ul class="list">${grp[k].sort((a,b)=>b.n-a.n||a.p.name.localeCompare(b.p.name)).map(({p,n,w,v})=>{const st=stOf(p.id);
+   return `<li style="flex-wrap:wrap;align-items:flex-start"><div class="sp" style="min-width:60%"><div class="nm">${esc(p.name)} <span class="pill" style="background:${n>=3?'#c62828':n===2?'#b26a00':'var(--soft)'};color:${n>=2?'#fff':'var(--ink)'}">${n}× absent${n>1?' sunod-sunod':''}</span>${st?` <span class="st">${esc(st.cat)}</span>`:''}</div>
+   <div class="sub">${esc([p.street,p.barangay].filter(Boolean).join(', '))}${p.phone?' · '+esc(p.phone):''}${p.lifegroup?' · LG: '+esc(lgName(p.lifegroup)):''}</div>
+   ${w?`<div style="margin-top:3px"><b>Bakit:</b> ${esc(w.r)}${w.note?' · '+esc(w.note):''} <span class="sub">${w.by?'· ni '+esc(w.by):''}</span></div>`:'<div style="margin-top:3px;color:#b26a00;font-weight:700">⚠ Wala pang report kung bakit absent</div>'}
+   ${v?`<div class="sub">🏠 Huling visit: ${esc(fmt(v.d))}${v.by?' · ni '+esc(v.by):''}${v.note?' · “'+esc(v.note)+'”':''}</div>`:''}</div>
+   <div class="row" style="flex:1 1 140px;flex-direction:column;align-items:stretch;gap:6px"><button class="pri" data-act="whyadd" data-id="${esc(p.id)}" data-s="${esc(s.id)}">${w?'Palitan ang report':'Bakit absent?'}</button><button data-act="visadd" data-id="${esc(p.id)}">+ Visit</button></div></li>`}).join('')}</ul></div>`).join('')||'<div class="card"><div class="empty">Walang absent sa filter na ito. 🙌</div></div>'}`;
+}
+function whyForm(p,s){
+  const w=(s.why||{})[p.id]||{};
+  modal('Bakit absent: '+p.name,`<div class="sub" style="margin-bottom:8px">${esc(s.title)} · ${esc(fmt(s.date))}</div>
+  <label>Dahilan<select name="r">${WHY.map(x=>`<option ${w.r===x?'selected':''}>${esc(x)}</option>`).join('')}</select></label>
+  <label>Detalye (optional)<textarea name="note" placeholder="Hal. Nilalagnat, babalik next Sunday">${esc(w.note||'')}</textarea></label>
+  ${inp('by','Sino ang nag-report / nakausap',w.by||S.fuBy||'','text','placeholder="Hal. Sis. Mitch"')}
+  <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="all" style="width:22px;min-height:22px;margin:0"> Pareho ang dahilan sa iba pang Sunday na sunod-sunod na absent siya</label>`,
+  d=>{S.fuBy=d.by||S.fuBy;const rec={r:d.r,note:d.note,by:d.by,d:today()};const L=svcList(),i=L.indexOf(s);
+    const tgt=d.all?L.slice(i).filter((x,j,arr)=>{for(let k=0;k<=j;k++)if(!isAbs(arr[k],p))return false;return true}):[s];
+    tgt.forEach(x=>{x.why=x.why||{};x.why[p.id]=rec})});
+}
+function visForm(p){
+  modal('Visit: '+p.name,`<div class="two">${inp('d','Petsa',today(),'date','required')}${inp('by','Sino ang nag-visit',S.fuBy||'','text','required placeholder="Hal. Ptr. Ramil, Sis. Mitch"')}</div>
+  <label>Paano<select name="how"><option>🏠 Bisita sa bahay</option><option>📞 Tawag</option><option>💬 Text / Messenger</option><option>⛪ Nakausap sa ibang okasyon</option></select></label>
+  <label>Ano ang napag-usapan / prayer request<textarea name="note" placeholder="Hal. Nagaling na, babalik sa Sunday. Ipinanalangin ang pamilya."></textarea></label>`,
+  d=>{S.fuBy=d.by;p.visits=(p.visits||[]).concat([{d:d.d,by:d.by,how:d.how,note:d.note}])});
+}
+function visCsv(){
+  const L=svcList(),rows=[['Sunday','Name','Barangay','Town','Phone','Lifegroup','Absent sunod-sunod','Dahilan','Detalye','Nag-report','Huling visit','Visited by','Visit notes']];
+  L.slice(0,12).forEach((s,i)=>absentOf(s).forEach(p=>{const w=(s.why||{})[p.id]||{},v=lastVisit(p)||{};rows.push([s.date,p.name,p.barangay,p.town,p.phone,p.lifegroup?lgName(p.lifegroup):'',absStreak(p,L.slice(i)),w.r,w.note,w.by,v.d,v.by,v.note])}));
+  saveOut('visitation_report_'+today()+'.csv','text/csv','﻿'+rows.map(csvRow).join('\n'));
+}
 function lgForm(g){
   const isNew=!g;g=g||{};
-  modal(isNew?'Add lifegroup':'Edit lifegroup',inp('name','Lifegroup name *',g.name,'text','required placeholder="Hal. LG Sta. Ines"')+inp('leader','Leader',g.leader)+inp('sched','Schedule at lugar',g.sched,'text','placeholder="Hal. Friday 7PM, bahay ni Sis. Ana"'),
-    d=>{if(isNew)D.lgs.push({id:'g'+Date.now(),...d});else Object.assign(g,d)},
+  const dl=`<datalist id="pdl">${D.people.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(p=>`<option value="${esc(p.name)}">`).join('')}</datalist>`;
+  modal(isNew?'Add lifegroup':'Edit lifegroup',inp('name','Lifegroup name *',g.name,'text','required placeholder="Hal. LG Sta. Ines"')+inp('leader','⭐ Lifegroup Leader (i-type at piliin ang pangalan)',g.leader,'text','list="pdl" autocomplete="off"')+inp('asst','Assistant Leader (optional)',g.asst,'text','list="pdl" autocomplete="off"')+inp('sched','Schedule at lugar',g.sched,'text','placeholder="Hal. Friday 7PM, bahay ni Sis. Ana"')+dl,
+    d=>{if(isNew){g={id:'g'+Date.now(),...d};D.lgs.push(g)}else Object.assign(g,d);
+      [d.leader,d.asst].forEach(n=>{const p=n&&D.people.find(x=>x.name.toLowerCase()===n.toLowerCase());if(p){if(p.name!==n){if(g.leader===n)g.leader=p.name;if(g.asst===n)g.asst=p.name}if(!p.lifegroup)p.lifegroup=g.id}})},
     isNew?null:()=>{D.people.forEach(p=>{if(p.lifegroup===g.id)p.lifegroup=''});D.lgs=D.lgs.filter(x=>x!==g)});
 }
 function lgAdd(g){
   const all=D.people.slice().sort((a,b)=>a.name.localeCompare(b.name));
   const body=`<input id="lgq" placeholder="Hanapin ang pangalan o barangay…" style="margin-bottom:8px">
   <div id="lgl" style="max-height:55vh;overflow:auto">${all.map(p=>`<label style="display:flex;gap:10px;align-items:center;font-weight:400;color:var(--ink);margin:0;padding:8px 2px;border-top:1px solid var(--line)" data-s="${esc((p.name+' '+(p.barangay||'')).toLowerCase())}"><input type="checkbox" name="m_${esc(p.id)}" ${p.lifegroup===g.id?'checked':''} style="width:22px;min-height:22px;margin:0;flex:none"><span class="sp">${esc(p.name)}<span class="sub"> · ${esc(p.kind==='visitor'?'Visitor':p.barangay||'')}${p.lifegroup&&p.lifegroup!==g.id?' · nasa '+esc(lgName(p.lifegroup)):''}</span></span></label>`).join('')}</div>`;
-  modal('Members ng '+g.name,body,d=>{all.forEach(p=>{const on=('m_'+p.id) in d;if(on)p.lifegroup=g.id;else if(p.lifegroup===g.id)p.lifegroup=''})});
+  modal('Members ng '+g.name,body,d=>{all.forEach(p=>{const on=('m_'+p.id) in d,was=p.lifegroup===g.id;if(on)p.lifegroup=g.id;else if(was)p.lifegroup='';if(!ADMIN&&LEADER()&&on!==was)db.doc('lgAssign/'+p.id).set({lg:on?g.id:'',by:USHER.name,at:Date.now()}).catch(e=>toast('Hindi ma-save: '+e.message))})});
   $('#lgq').oninput=e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('#lgl>label').forEach(l=>l.style.display=l.dataset.s.includes(q)?'':'none')};
 }
 function annForm(a){
@@ -12919,7 +13058,13 @@ document.addEventListener('click',e=>{
   if(d.act==='camclose')return closeCam();
   if(d.stok){stPost(d.stok,{cat:''});return meEnd('Salamat sa Diyos! Inalis na ang kalagayan mo.')}
   if(d.stdel&&ADMIN){db.doc((d.priv?'status_priv/':'status/')+d.stdel).delete();return toast('Inalis')}
-  const uOK=USHER&&!ADMIN&&(d.mark||d.open||UACT.includes(d.act));
+  if(d.vf){S.vf=d.vf;return render()}
+  if(d.lgw){S.lgw=d.lgw;return render()}
+  if(d.vs){S.vs=d.vs;return render()}
+  if(d.vfl){S.vfl=d.vfl;return render()}
+  if(d.vby){S.vby=d.vby;return render()}
+  const lgOwn=v=>v&&myLg(v),curS=sess();
+  const uOK=USHER&&!ADMIN&&(LEADER()?(d.open||['close','mclose','camclose','lock'].includes(d.act)||lgOwn(d.lgsess)||lgOwn(d.lgadd)||lgOwn(d.lgnew)||(curS&&curS.type==='lg'&&myLg(curS.lg)&&(d.mark||['cam','upload','quickvis','restA'].includes(d.act)))):(d.mark||d.open||UACT.includes(d.act)));
   if(!ADMIN&&!uOK){
     if(d.act==='selfcam')return openCam(selfHit,'Itapat ang QR ng I.D. mo sa loob ng kahon');
     if(d.act==='selfup')return $('#sqf').click();
@@ -12931,7 +13076,7 @@ document.addEventListener('click',e=>{
     return;
   }
   if(d.udel&&ADMIN){if(!confirm2(t))return;db.doc('ushers/'+d.udel).delete();return toast('Inalis ang usher')}
-  if(d.unew&&ADMIN){if(!confirm2(t))return;const u=USHERS.find(x=>x.id===d.unew);const c=newCode();db.doc('ushers/'+c).set({name:u.name,active:true,at:Date.now()}).then(()=>db.doc('ushers/'+d.unew).delete());return toast('Bagong code para kay '+u.name+': '+c)}
+  if(d.unew&&ADMIN){if(!confirm2(t))return;const u=USHERS.find(x=>x.id===d.unew);const c=newCode();db.doc('ushers/'+c).set({name:u.name,active:true,at:Date.now(),...(u.role==='leader'?{role:'leader',lg:u.lg}:{})}).then(()=>db.doc('ushers/'+d.unew).delete());return toast('Bagong code para kay '+u.name+': '+c)}
   if(d.act==='lock'){S.lk=null;$('#modal').innerHTML='';if(unUsh){unUsh();unUsh=null}USHER=null;auth.signOut().then(()=>{location.hash='';toast('Na-logout')});return}
   if(d.act==='pushall'){if(!confirm2(t))return;const n=push(true);CLOUD_HAS=true;toast('Ina-upload sa cloud ('+n+' records)…');return render()}
   if(d.rok){const r=REQS.find(x=>x.id===d.rok);if(!r)return;const p=D.people.find(x=>x.id===r.pid);if(p){Object.entries(r.changes||{}).forEach(([k,v])=>{if(!FL[k])return;if(v)p[k]=v;else delete p[k]});p.selfUpdated=today();save()}db.doc('requests/'+r.id).delete();return toast('Na-approve: '+r.name)}
@@ -12943,9 +13088,17 @@ document.addEventListener('click',e=>{
   if(d.act==='quickvis'){const s=sess();return personForm(null,'visitor',np=>{if(s){s.marks[np.id]='P';if(s.type==='lg')np.lifegroup=s.lg}})}
   if(d.promote){const v=D.people.find(p=>p.id===d.promote);v.kind='member';v.memberSince=today();v.followUp='Joined lifegroup';save();render();return toast(v.name+' ay member na!')}
   if(d.act==='addlg')return lgForm();
+  if(d.act==='fuadd')return fuForm(D.people.find(p=>p.id===d.id));
+  if(d.act==='fucsv')return fuCsv();
+  if(d.act==='viscsv')return visCsv();
+  if(d.act==='whyadd')return whyForm(D.people.find(p=>p.id===d.id),D.sessions.find(s=>s.id===d.s));
+  if(d.act==='visadd')return visForm(D.people.find(p=>p.id===d.id));
+  if(d.lgnew){const g=d.lgnew;return personForm(null,'member',np=>{np.lifegroup=g})}
   if(d.editlg)return lgForm(D.lgs.find(g=>g.id===d.editlg));
   if(d.lgadd)return lgAdd(D.lgs.find(g=>g.id===d.lgadd));
-  if(d.lgsess)return sessForm(d.lgsess);
+  if(d.lgsess)return lgRepForm(d.lgsess);
+  if(d.act==='lgcsv')return lgCsv();
+  if(d.lgcode&&ADMIN){const g=D.lgs.find(x=>x.id===d.lgcode);const c=newCode();db.doc('ushers/'+c).set({name:g.leader||'Leader ng '+g.name,role:'leader',lg:g.id,active:true,at:Date.now()}).then(()=>toast('Leader code: '+c)).catch(er=>toast(er.message));return}
   if(d.act==='addann')return annForm();
   if(d.act==='newsess')return sessForm();
   if(d.open){S.cur=d.open;S.last=null;S.aq='';if(view()!=='attendance'){location.hash='attendance';return}return render()}
@@ -12974,7 +13127,7 @@ document.addEventListener('submit',e=>{
   const id=e.target.id,d=Object.fromEntries(new FormData(e.target));
   if(id==='lgf'||id==='sf'||id==='stf'||id==='ulf'||id==='uf')e.preventDefault();
   if(id==='ulf'){if(!CLOUD)return;usherLogin(d.code);return}
-  if(id==='uf'){if(!ADMIN)return;if(USHERS.length>=10)return toast('Hanggang 10 ushers lang');const c=newCode(),n=String(d.name).trim();db.doc('ushers/'+c).set({name:n,active:true,at:Date.now()}).then(()=>toast('Usher code ni '+n+': '+c)).catch(er=>toast(er.message));e.target.reset();return}
+  if(id==='uf'){if(!ADMIN)return;if(USHERS.filter(u=>u.role!=='leader').length>=10)return toast('Hanggang 10 ushers lang');const c=newCode(),n=String(d.name).trim();db.doc('ushers/'+c).set({name:n,active:true,at:Date.now()}).then(()=>toast('Usher code ni '+n+': '+c)).catch(er=>toast(er.message));e.target.reset();return}
   if(id==='stf'){if(!ME)return;stPost(ME,d);return meEnd(d.vis==='priv'?'Naipadala sa admin at pastor. Ipapanalangin ka namin!':'Na-post na. Ipapanalangin ka ng church family!')}
   if(id==='lgf'){const b=e.target.querySelector('button');b.disabled=true;b.textContent='Nagla-login…';auth.signInWithEmailAndPassword(String(d.em).trim(),d.pw).then(()=>{location.hash='dashboard'}).catch(er=>{b.disabled=false;b.textContent='Login';toast(/password|credential/i.test(er.code||'')?'Mali ang email o password':er.message)});return}
   if(id==='sf'){const p=D.people.find(x=>x.id===ME);if(!p)return meEnd();const ch={};Object.keys(FL).forEach(k=>{const v=String(d[k]??'').trim();if(v!==(p[k]||''))ch[k]=v});
