@@ -12763,14 +12763,19 @@ function fuCsv(){
   saveOut('visitor_followup_'+today()+'.csv','text/csv','﻿'+rows.map(csvRow).join('\n'));
 }
 function vLifegroups(){
-  const G=D.lgs.slice().sort((a,b)=>(myLg(b.id)-myLg(a.id))||a.name.localeCompare(b.name));
-  return lgReport()+`<div class="card"><div class="row"><h2 class="sp">Lifegroups (${G.length})</h2><button class="pri" data-act="addlg">+ Add lifegroup</button></div>
+  const T=lgTree(),G=T.map(x=>x.g),DP={};T.forEach(x=>DP[x.g.id]=x.d);
+  const mine=LEADER()&&lgById(USHER.lg);
+  const net=mine?`<div class="card" style="border-left:5px solid #ffb300"><h3 style="margin:0 0 6px">Ang network ko · ${esc(mine.name)}</h3><div class="sub">${lgDesc(mine.id).length} sub-lifegroup · ${netMembers(mine.id)} members lahat-lahat</div>
+    <ul class="list">${[{g:mine,d:0}].concat(lgDesc(mine.id).map(x=>({g:x,d:DP[x.id]-DP[mine.id]}))).map(({g,d})=>`<li style="padding-left:${d*16}px"><span class="sp">${d?'↳ ':''}<b>${esc(g.name)}</b> <span class="sub">⭐ ${esc(g.leader||'walang leader')}</span></span><span class="pill">${lgMembers(g.id)} members</span></li>`).join('')}</ul></div>`:'';
+  return net+lgReport()+`<div class="card"><div class="row"><h2 class="sp">Lifegroups (${G.length})</h2><button class="pri" data-act="addlg">+ Add lifegroup</button></div>
   ${G.length?'':'<div class="empty">Wala pang lifegroup. Pindutin ang + Add lifegroup.</div>'}</div>
   ${G.map(g=>{const ms=D.people.filter(p=>p.lifegroup===g.id).sort((a,b)=>a.name.localeCompare(b.name));
     const ss=D.sessions.filter(s=>s.type==='lg'&&s.lg===g.id).sort((a,b)=>b.date.localeCompare(a.date)),last=ss[0],c=last&&count(last);
-    return `<div class="card"><div class="row"><h3 class="sp" style="margin:0">${esc(g.name)}</h3><button data-editlg="${esc(g.id)}">Edit</button></div>
+    const dp=Math.min(DP[g.id]||0,4),par=lgById(g.parent),kids=lgKids(g.id),desc=lgDesc(g.id);
+    return `<div class="card" style="margin-left:${dp*14}px;${dp?'border-left:4px solid #8c93c9':''}">${par?`<div class="sub" style="margin-bottom:4px">↳ Under ng <b>${esc(lgLabel(par))}</b></div>`:''}<div class="row"><h3 class="sp" style="margin:0">${esc(g.name)}</h3><button data-editlg="${esc(g.id)}">Edit</button></div>
     <div style="margin-top:4px">${g.leader?`⭐ <b>Leader:</b> ${esc(g.leader)}`:`<span style="color:#c62828;font-weight:700">⚠ Wala pang leader</span>${ADMIN?` <button data-editlg="${esc(g.id)}" style="min-height:32px;padding:0 10px">+ Add leader</button>`:''}`}${g.asst?` · <b>Asst.:</b> ${esc(g.asst)}`:''}</div>${g.sched?`<div class="sub">${esc(g.sched)}</div>`:''}${myLg(g.id)?'<div class="pill" style="margin-top:6px;background:#ffd54f;color:#14213d">Ikaw ang leader ng lifegroup na ito</div>':''}
     ${ADMIN?(()=>{const u=lgCodeOf(g.id);return `<div class="row" style="margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--soft);flex-wrap:wrap"><span class="sp sub">🔑 Leader access: ${u?`<b style="font-size:16px;letter-spacing:2px;color:var(--ink)">${esc(u.id)}</b> (${esc(u.name)})`:'wala pa'}</span>${u?`<button data-unew="${esc(u.id)}" style="min-height:34px">Bagong code</button><button class="danger" data-udel="${esc(u.id)}" style="min-height:34px">Alisin</button>`:`<button data-lgcode="${esc(g.id)}" style="min-height:34px">Gumawa ng code</button>`}</div>`})():''}
+    ${kids.length?`<div style="margin-top:6px;padding:8px 10px;border-radius:10px;background:var(--soft)"><b>👥 Sub-lifegroups (${desc.length})</b> · ${netMembers(g.id)} members sa buong network<div class="sub">${kids.map(k=>esc(lgLabel(k))+(lgDesc(k.id).length?` (+${lgDesc(k.id).length} sa ilalim)`:'')).join(' · ')}</div></div>`:''}
     <div class="row" style="margin:8px 0"><span class="pill">${ms.length} members</span><span class="pill">${ss.length} meetings</span>${c?`<span class="pill">Huli: ${esc(short(last.date))} · ${c.P+c.L} present</span>`:''}</div>
     <ul class="list">${ms.sort((a,b)=>(b.name===g.leader)-(a.name===g.leader)||(b.name===g.asst)-(a.name===g.asst)).map(p=>`<li data-edit="${esc(p.id)}" style="padding:7px 2px"><span class="sp nm">${p.name===g.leader?'⭐ ':''}${esc(p.name)}</span>${p.name===g.leader?'<span class="pill">Leader</span>':p.name===g.asst?'<span class="pill">Asst. Leader</span>':''}${p.kind==='visitor'?'<span class="pill">Visitor</span>':''}</li>`).join('')||'<li class="empty">Wala pang members. Idagdag gamit ang "Add members".</li>'}</ul>
     <div class="row" style="margin-top:8px"><button class="pri" data-lgsess="${esc(g.id)}">📝 LG Report at Attendance</button><button data-lgadd="${esc(g.id)}">+ Add members</button><button data-lgnew="${esc(g.id)}">+ Bagong tao</button></div>
@@ -12916,7 +12921,7 @@ function lgRepForm(gid){
   $('#rh').onchange=e=>{$('#ry').hidden=e.target.value==='no';$('#rn').hidden=e.target.value!=='no'};
 }
 function lgReport(){
-  const G=D.lgs.slice().sort((a,b)=>a.name.localeCompare(b.name));if(!G.length)return '';
+  const TT=lgTree(),G=TT.map(x=>x.g),DD={};TT.forEach(x=>DD[x.g.id]=x.d);if(!G.length)return '';
   const W0=wk(today()),W=[0,1,2,3,4,5].map(i=>wkAdd(W0,-i)),cur=S.lgw||W0;
   const cell=(g,w)=>{const ss=lgSess(g.id).filter(s=>wk(s.date)===w);
     const held=ss.filter(s=>!s.rep||s.rep.held!==false);
@@ -12930,16 +12935,16 @@ function lgReport(){
   return `<div class="card"><div class="row"><h2 class="sp" style="margin:0">Lifegroup report</h2>${ADMIN?'<button data-act="lgcsv">⬇ Download</button>':''}</div>
   <div class="row" style="margin:10px 0;flex-wrap:wrap">${W.map((w,i)=>`<button data-lgw="${w}" class="${w===cur?'pri':''}" style="min-height:34px;padding:0 10px">${i===0?'Ngayong linggo':i===1?'Last week':esc(short(w))}</button>`).join('')}</div>
   <div class="tiles"><div class="tile"><b style="color:#1b7a45">${done}/${G.length}</b><span>Nakapag-LG (week of ${esc(short(cur))})</span></div><div class="tile"><b style="color:#c62828">${rows.filter(r=>r.c.k==='no').length}</b><span>Hindi nakapag-LG</span></div><div class="tile"><b>${rows.filter(r=>r.c.k==='none').length}</b><span>Walang report pa</span></div><div class="tile"><b>${avgP}%</b><span>Average attendance</span></div></div>
-  <ul class="list" style="margin-top:8px">${rows.map(({g,c})=>`<li style="flex-wrap:wrap;align-items:flex-start;background:${bg[c.k]}"><div class="sp" ${c.s?`data-open="${esc(c.s.id)}"`:''}><div class="nm">${esc(g.name)}</div><div class="sub">⭐ ${esc(g.leader||'Walang leader')}</div>
+  <ul class="list" style="margin-top:8px">${rows.map(({g,c})=>`<li style="flex-wrap:wrap;align-items:flex-start;background:${bg[c.k]}"><div class="sp" ${c.s?`data-open="${esc(c.s.id)}"`:''} style="padding-left:${Math.min(DD[g.id],4)*14}px"><div class="nm">${DD[g.id]?'↳ ':''}${esc(g.name)}</div><div class="sub">⭐ ${esc(g.leader||'Walang leader')}</div>
    ${c.k==='ok'?`<div class="sub">${esc(fmt(c.s.date))} · ${count(c.s).P} on time · ${count(c.s).L} late · ${count(c.s).A} absent · ${pct({g,c})}%${c.s.rep&&c.s.rep.topic?' · '+esc(c.s.rep.topic):''}</div>${c.s.rep&&c.s.rep.notes?`<div class="sub">“${esc(c.s.rep.notes)}”</div>`:''}`:c.k==='no'?`<div class="sub">${esc(fmt(c.s.date))}${c.s.rep&&c.s.rep.reason?' · '+esc(c.s.rep.reason):''}</div>`:''}</div>
    <b style="color:${col[c.k]};white-space:nowrap">${c.txt}</b></li>`).join('')}</ul>
   <details style="margin-top:10px"><summary class="sub" style="cursor:pointer;font-weight:700">Huling 6 na linggo</summary><div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:13px;margin-top:6px;min-width:100%"><tr><th style="text-align:left;padding:4px">Lifegroup</th>${W.map(w=>`<th style="padding:4px;white-space:nowrap">${esc(short(w))}</th>`).join('')}</tr>
-  ${G.map(g=>`<tr><td style="padding:4px;border-top:1px solid var(--line)">${esc(g.name)}</td>${W.map(w=>{const c=cell(g,w);return `<td style="padding:4px;text-align:center;border-top:1px solid var(--line);color:${col[c.k]};font-weight:700;white-space:nowrap">${c.txt}</td>`}).join('')}</tr>`).join('')}</table></div></details></div>`;
+  ${G.map(g=>`<tr><td style="padding:4px;padding-left:${4+Math.min(DD[g.id],4)*10}px;border-top:1px solid var(--line)">${DD[g.id]?'↳ ':''}${esc(g.name)}</td>${W.map(w=>{const c=cell(g,w);return `<td style="padding:4px;text-align:center;border-top:1px solid var(--line);color:${col[c.k]};font-weight:700;white-space:nowrap">${c.txt}</td>`}).join('')}</tr>`).join('')}</table></div></details></div>`;
 }
 function lgCsv(){
-  const rows=[['Lifegroup','Leader','Date','Week of','Nakapag-LG','Topic','On time','Late','Absent','Members','Attendance %','Notes / Reason','Reported by']];
+  const rows=[['Lifegroup','Leader','Under ng','Date','Week of','Nakapag-LG','Topic','On time','Late','Absent','Members','Attendance %','Notes / Reason','Reported by']];
   D.sessions.filter(s=>s.type==='lg').sort((a,b)=>b.date.localeCompare(a.date)).forEach(s=>{const g=D.lgs.find(x=>x.id===s.lg)||{},c=count(s),n=D.people.filter(p=>p.lifegroup===s.lg).length,held=!s.rep||s.rep.held!==false;
-    rows.push([g.name,g.leader,s.date,wk(s.date),held?'Oo':'Hindi',s.rep&&s.rep.topic,held?c.P:'',held?c.L:'',held?c.A:'',n,held&&n?Math.round((c.P+c.L)/n*100):'',s.rep?(s.rep.notes||s.rep.reason):'',s.rep&&s.rep.by])});
+    rows.push([g.name,g.leader,lgLabel(lgById(g.parent)),s.date,wk(s.date),held?'Oo':'Hindi',s.rep&&s.rep.topic,held?c.P:'',held?c.L:'',held?c.A:'',n,held&&n?Math.round((c.P+c.L)/n*100):'',s.rep?(s.rep.notes||s.rep.reason):'',s.rep&&s.rep.by])});
   saveOut('lifegroup_report_'+today()+'.csv','text/csv','﻿'+rows.map(csvRow).join('\n'));
 }
 /* ---------- Visitation ---------- */
@@ -12997,13 +13002,22 @@ function visCsv(){
   L.slice(0,12).forEach((s,i)=>absentOf(s).forEach(p=>{const w=(s.why||{})[p.id]||{},v=lastVisit(p)||{};rows.push([s.date,p.name,p.barangay,p.town,p.phone,p.lifegroup?lgName(p.lifegroup):'',absStreak(p,L.slice(i)),w.r,w.note,w.by,v.d,v.by,v.note])}));
   saveOut('visitation_report_'+today()+'.csv','text/csv','﻿'+rows.map(csvRow).join('\n'));
 }
+const lgById=id=>D.lgs.find(g=>g.id===id);
+const lgKids=id=>D.lgs.filter(g=>g.parent===id&&g.id!==id).sort((a,b)=>a.name.localeCompare(b.name));
+function lgDesc(id,seen){seen=seen||new Set([id]);const out=[];lgKids(id).forEach(k=>{if(seen.has(k.id))return;seen.add(k.id);out.push(k,...lgDesc(k.id,seen))});return out}
+function lgTree(){const out=[],seen=new Set();const walk=(g,d)=>{if(seen.has(g.id))return;seen.add(g.id);out.push({g,d});lgKids(g.id).forEach(k=>walk(k,d+1))};
+  D.lgs.filter(g=>!g.parent||!lgById(g.parent)).sort((a,b)=>a.name.localeCompare(b.name)).forEach(g=>walk(g,0));D.lgs.forEach(g=>{if(!seen.has(g.id))walk(g,0)});return out}
+const lgMembers=id=>D.people.filter(p=>p.lifegroup===id).length;
+const netMembers=id=>[lgById(id),...lgDesc(id)].filter(Boolean).reduce((a,g)=>a+lgMembers(g.id),0);
+const lgLabel=g=>g?g.name+(g.leader?' ('+g.leader+')':''):'';
 function lgForm(g){
   const isNew=!g;g=g||{};
   const dl=`<datalist id="pdl">${D.people.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(p=>`<option value="${esc(p.name)}">`).join('')}</datalist>`;
-  modal(isNew?'Add lifegroup':'Edit lifegroup',inp('name','Lifegroup name *',g.name,'text','required placeholder="Hal. LG Sta. Ines"')+inp('leader','⭐ Lifegroup Leader (i-type at piliin ang pangalan)',g.leader,'text','list="pdl" autocomplete="off"')+inp('asst','Assistant Leader (optional)',g.asst,'text','list="pdl" autocomplete="off"')+inp('sched','Schedule at lugar',g.sched,'text','placeholder="Hal. Friday 7PM, bahay ni Sis. Ana"')+dl,
+  modal(isNew?'Add lifegroup':'Edit lifegroup',inp('name','Lifegroup name *',g.name,'text','required placeholder="Hal. LG Sta. Ines"')+inp('leader','⭐ Lifegroup Leader (i-type at piliin ang pangalan)',g.leader,'text','list="pdl" autocomplete="off"')+inp('asst','Assistant Leader (optional)',g.asst,'text','list="pdl" autocomplete="off"')+inp('sched','Schedule at lugar',g.sched,'text','placeholder="Hal. Friday 7PM, bahay ni Sis. Ana"')+dl
+    +`<label>Under ng lifegroup ni (para sa sub-lifegroup)<select name="parent"><option value="">— Wala, main lifegroup ito —</option>${(()=>{const bad=new Set(isNew?[]:[g.id,...lgDesc(g.id).map(x=>x.id)]);return lgTree().filter(x=>!bad.has(x.g.id)).map(({g:x,d})=>`<option value="${esc(x.id)}" ${g.parent===x.id?'selected':''}>${'— '.repeat(d)}${esc(lgLabel(x))}</option>`).join('')})()}</select></label>`,
     d=>{if(isNew){g={id:'g'+Date.now(),...d};D.lgs.push(g)}else Object.assign(g,d);
       [d.leader,d.asst].forEach(n=>{const p=n&&D.people.find(x=>x.name.toLowerCase()===n.toLowerCase());if(p){if(p.name!==n){if(g.leader===n)g.leader=p.name;if(g.asst===n)g.asst=p.name}if(!p.lifegroup)p.lifegroup=g.id}})},
-    isNew?null:()=>{D.people.forEach(p=>{if(p.lifegroup===g.id)p.lifegroup=''});D.lgs=D.lgs.filter(x=>x!==g)});
+    isNew?null:()=>{D.people.forEach(p=>{if(p.lifegroup===g.id)p.lifegroup=''});D.lgs.forEach(x=>{if(x.parent===g.id)x.parent=g.parent||''});D.lgs=D.lgs.filter(x=>x!==g)});
 }
 function lgAdd(g){
   const all=D.people.slice().sort((a,b)=>a.name.localeCompare(b.name));
